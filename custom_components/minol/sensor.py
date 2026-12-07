@@ -176,7 +176,7 @@ class ComparisonSensor(FlatSensor):
         if (latest := self._latest) is None:
             return None
         own, reference = latest
-        if own.value is None or not reference:
+        if own.value is None or own.partial or not reference:
             return None
         return round((own.value / reference - 1) * 100, 1)
 

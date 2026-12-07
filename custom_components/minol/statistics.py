@@ -68,8 +68,13 @@ async def _async_import(
     # Keep months the portal no longer offers, overwrite those it corrected.
     values = await _async_known_values(hass, statistic_id)
     for month in months:
-        if month.value is not None:
-            values[_month_start(month.month)] = month.value
+        if month.value is None:
+            continue
+        start = _month_start(month.month)
+        # A room is missing, so a lower sum is no correction.
+        if month.partial and start in values and month.value <= values[start]:
+            continue
+        values[start] = month.value
     if not values:
         return
 

@@ -593,3 +593,47 @@ async def test_changed_time_zone_does_not_double_the_history(hass, client):
     await async_wait_recording_done(hass)
     await hass.config.async_set_time_zone("Europe/Berlin")  # rows() returns local time
     assert await rows(hass) == before
+
+
+@pytest.mark.parametrize(
+    ("bath", "kitchen", "total"),
+    [
+        (10.0, None, 11.5),  # kitchen missing: keep the complete sum
+        (12.0, None, 12.0),  # higher even without the kitchen
+        (8.0, 1.0, 9.0),  # complete, so it is a correction
+    ],
+)
+async def test_missing_room_does_not_lower_a_complete_month(hass, client, bath, kitchen, total):
+    entry = await set_up(hass)
+    await rows(hass)
+    client.consumption.return_value = [
+        heating([("202604", bath, None)], [("202604", kitchen, None), ("202606", 0, None)])
+    ]
+    await refresh(hass, entry)
+    assert (await rows(hass))[0] == ("2026-04-01T00", total, total)
+
+
+async def test_complete_month_replaces_a_partial_one(hass, client):
+    kitchen = [("202604", None, "F"), ("202606", 0, None)]
+    client.consumption.return_value = [heating([("202604", 10.0, None)], kitchen)]
+    entry = await set_up(hass)
+    assert (await rows(hass))[0] == ("2026-04-01T00", 10.0, 10.0)
+    client.consumption.return_value = [
+        heating([("202604", 5.0, None)], [("202604", 1.5, None), ("202606", 0, None)])
+    ]
+    await refresh(hass, entry)
+    assert (await rows(hass))[0] == ("2026-04-01T00", 6.5, 6.5)
+
+
+async def test_no_comparison_for_a_partial_month(hass, client):
+    bath = [("202605", 2.0, None), ("202606", 5.0, None)]
+    kitchen = [("202605", 1.0, None), ("202606", None, "F")]
+    client.consumption.return_value = [replace(heating(bath, kitchen), reference={"202606": 20.0})]
+    entry = await set_up(hass)
+    assert comparison(hass).state == "unknown"
+
+    # A room that never has a value is not missing.
+    kitchen = [("202605", None, "F"), ("202606", None, "F")]
+    client.consumption.return_value = [replace(heating(bath, kitchen), reference={"202606": 20.0})]
+    await refresh(hass, entry)
+    assert float(comparison(hass).state) == -75.0

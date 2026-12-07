@@ -27,6 +27,8 @@ class MonthlyValue:
     value: float | None  # None: Minol has no value. Never treat this as 0.
     # "E": contains calculated substitutes, "F": radio transmission incomplete, "B": both
     status: str | None
+    # Sum without a room that has values in other months
+    partial: bool = False
 
     @property
     def provisional(self) -> bool:
@@ -64,11 +66,15 @@ class Consumption:
         for series in self.rooms.values():
             for item in series:
                 months.setdefault(item.month, []).append(item)
+        known = [
+            {item.month for item in series if item.value is not None}
+            for series in self.rooms.values()
+        ]
         result = []
         for month, items in sorted(months.items()):
             values = [item.value for item in items if item.value is not None]
             status = next((item.status for item in items if item.status), None)
-            result.append(
-                MonthlyValue(month, round(sum(values), 3) if values else None, status)
-            )
+            total = round(sum(values), 3) if values else None
+            partial = any(room and month not in room for room in known)
+            result.append(MonthlyValue(month, total, status, partial))
         return result
