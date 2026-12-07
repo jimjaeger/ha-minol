@@ -1,6 +1,6 @@
 # Umsetzungsplan 0.4.1: Fehler aus dem Code-Review beheben
 
-Stand: 7. Dezember 2026. Status: geplant. Ausgangspunkt: Commit `af9707e` (Version 0.4.0).
+Stand: 7. Dezember 2026. Status: umgesetzt, noch nicht am echten Konto geprüft und installiert. Ausgangspunkt: Commit `af9707e` (Version 0.4.0).
 
 ## Kontext
 
@@ -23,8 +23,8 @@ Minol-HA liest Monatswerte aus dem Minol-Kundenportal in Home Assistant (HA) ein
 
 Im Repository:
 
-- [ ] Offene Änderungen committen: `README.md`, `docs/implementierung.md`, `docs/benachrichtigungen.md` und dieser Plan
-- [ ] Beide Testgruppen ausführen. Erwartet: 21 Portaltests und 34 HA-Tests bestehen
+- [x] Offene Änderungen committen: `README.md`, `docs/implementierung.md`, `docs/benachrichtigungen.md` und dieser Plan
+- [x] Beide Testgruppen ausführen. Erwartet: 21 Portaltests und 34 HA-Tests bestehen
 
 Durch den Nutzer:
 
@@ -318,10 +318,10 @@ Ausprobiert mit Protokoll-, Anmelde- und unerwartetem Fehler: `last_error` nennt
 
 ## Abschluss
 
-- [ ] Version 0.4.1 in `manifest.json` und `pyproject.toml`; danach `uv lock`
-- [ ] Beide Testgruppen bestehen
-- [ ] `implementierung.md` anpassen: Version, Testzahlen, Login-Sperre, Zeitzone, Teilsummen, Diagnose
-- [ ] Commit `Release 0.4.1`
+- [x] Version 0.4.1 in `manifest.json` und `pyproject.toml`; danach `uv lock`
+- [x] Beide Testgruppen bestehen
+- [x] `implementierung.md` anpassen: Version, Testzahlen, Login-Sperre, Zeitzone, Teilsummen, Diagnose
+- [x] Commit `Release 0.4.1`
 
 Durch den Nutzer:
 

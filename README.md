@@ -73,6 +73,7 @@ Deine Statistiken findest du unter Entwicklerwerkzeuge → Statistik. Sie beginn
 | Anmeldung abgelehnt | Erst im Browser prüfen, bevor du es erneut versuchst, damit Minol dein Konto nicht sperrt |
 | „Werte vorläufig“ | Minol hat Werte ersetzt oder nicht vollständig empfangen. Korrekturen werden automatisch übernommen |
 | Keine neuen Werte | Sensor „Letzter Abruf“ ansehen. Ist er aktuell, hat Minol noch nichts Neues |
+| „Paused until …“ | Nach einem Fehler wartet die Integration bis zu 11 Stunden, damit Minol dein Konto nicht sperrt. Ein Neustart von Home Assistant hebt die Pause auf |
 | Anderer Fehler | Einstellungen → System → Protokolle nach `minol` durchsuchen. Bei der Integration gibt es außerdem einen Diagnose-Download ohne persönliche Daten |
 
 Dein Passwort speichert Home Assistant unverschlüsselt in seiner Konfiguration, also auch in Backups.
