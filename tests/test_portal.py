@@ -16,7 +16,7 @@ from custom_components.minol.errors import (
 from custom_components.minol.models import Kind
 from custom_components.minol.portal import PortalClient
 from custom_components.minol.portal.client import EM_DATA, parse_consumption, parse_reference
-from custom_components.minol.portal.http import PortalHttp
+from custom_components.minol.portal.http import PortalHttp, join_url
 
 TENANT = "/tenant/POLICY"
 
@@ -43,6 +43,7 @@ class FakePortal:
         self.acs = None  # overrides the target of the SAML form
         self.always_expired = False
         self.broken_reference = False
+        self.month = "202512"
 
     async def __aenter__(self):
         portal, identity = web.Application(), web.Application()
@@ -120,7 +121,7 @@ class FakePortal:
         self.requests.append((name, body))
         if name == "getLayerInfo":
             return web.json_response({
-                "periods": [{"type": "CALMONTH", "key": "202512"},
+                "periods": [{"type": "CALMONTH", "key": self.month},
                             {"type": "CALMONTH", "key": "202601"},
                             {"type": "CALYEAR", "key": "2026"}],
                 "views": [{"key": k} for k in ("dashboard", "100EH", "100EHRAUM", "200RAUM")],
@@ -275,7 +276,11 @@ def test_saml_response_is_not_sent_elsewhere():
 
 
 @pytest.mark.parametrize(
-    "url", ["https://evil.example/", "http://webservices.minol.com/", "/relative"]
+    "url",
+    [
+        "https://evil.example/", "http://webservices.minol.com/", "/relative",
+        "https://webservices.minol.com:abc/", "https://[bad/",
+    ],  # fmt: skip
 )
 def test_only_known_hosts(url):
     with pytest.raises(MinolProtocolError):
@@ -331,3 +336,53 @@ def test_view_without_rooms():
 def test_unexpected_data(data):
     with pytest.raises(MinolProtocolError):
         parse_consumption(Kind.HEATING, "100EH", data)
+
+
+@pytest.mark.parametrize("value", ["1,5", True, float("nan"), [], {}])
+def test_values_must_be_numbers(value):
+    chart = [point("202601", "Bad", value)]
+    with pytest.raises(MinolProtocolError):
+        parse_consumption(Kind.HEATING, "100EHRAUM", {"table": [meter()], "chart": chart})
+    with pytest.raises(MinolProtocolError):
+        parse_reference("KWH", {"table": [meter()], "chart": [point("202601", "REF", value)]})
+    for field in ("ablesung", "bewertung"):
+        with pytest.raises(MinolProtocolError):
+            parse_consumption(
+                Kind.HEATING, "100EHRAUM", {"table": [meter() | {field: value}], "chart": []}
+            )
+
+
+@pytest.mark.parametrize("month", ["202613", "202600", "2026", "", 202601, None])
+def test_months_must_be_valid(month):
+    chart = [point(month, "Bad", 1.0)]
+    with pytest.raises(MinolProtocolError):
+        parse_consumption(Kind.HEATING, "100EHRAUM", {"table": [meter()], "chart": chart})
+    with pytest.raises(MinolProtocolError):
+        parse_reference("KWH", {"table": [meter()], "chart": [point(month, "REF", 1.0)]})
+
+
+@pytest.mark.parametrize("field", ["gerNr", "raum", "unit", "valueStatus"])
+def test_names_must_be_text(field):
+    with pytest.raises(MinolProtocolError):
+        parse_consumption(Kind.HEATING, "100EH", {"table": [meter() | {field: 5}], "chart": []})
+
+
+def test_meter_without_room():
+    data = {"table": [meter(room=None)], "chart": []}
+    assert parse_consumption(Kind.HEATING, "100EH", data).meters[0].room == ""
+
+
+def test_unexpected_period():
+    portal = FakePortal()
+    portal.month = 202512
+
+    async def test(client):
+        with pytest.raises(MinolProtocolError):
+            await client.consumption("000000000001")
+
+    with_client(portal, test)
+
+
+def test_invalid_redirect():
+    with pytest.raises(MinolProtocolError):
+        join_url("https://webservices.minol.com/", "https://[bad/")

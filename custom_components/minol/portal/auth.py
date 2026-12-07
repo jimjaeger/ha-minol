@@ -8,12 +8,12 @@ import json
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode
 
 from yarl import URL
 
 from ..errors import MinolAuthError, MinolConnectionError, MinolProtocolError
-from .http import REDIRECTS, PortalHttp, Reply
+from .http import REDIRECTS, PortalHttp, Reply, join_url
 
 
 class _FormParser(HTMLParser):
@@ -119,12 +119,12 @@ async def login(http: PortalHttp, page: LoginPage, email: str, password: str) ->
         if not forms:
             break
         action, fields = forms[0]
-        target = urljoin(reply.url, action)
+        target = join_url(reply.url, action)
         if not http.on_portal(target):
             raise MinolProtocolError("Login form points to an unexpected host")
         reply = await http.request("POST", target, data=fields)
         if reply.status in REDIRECTS and reply.location:
-            reply = await http.get(urljoin(target, reply.location))
+            reply = await http.get(join_url(target, reply.location))
         if "MYSAPSSO2" in http.session.cookie_jar.filter_cookies(URL(http.portal)):
             return
     raise MinolProtocolError("Portal did not issue a session")

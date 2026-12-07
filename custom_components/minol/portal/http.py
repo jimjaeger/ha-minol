@@ -25,8 +25,18 @@ class Reply:
 
 def same_origin(first: str, second: str) -> bool:
     """Compare origins. Minol redirects to URLs with an explicit port 443."""
-    a, b = URL(first, encoded=True), URL(second, encoded=True)
-    return (a.scheme, a.host, a.port) == (b.scheme, b.host, b.port)
+    try:
+        a, b = URL(first, encoded=True), URL(second, encoded=True)
+        return (a.scheme, a.host, a.port) == (b.scheme, b.host, b.port)
+    except ValueError:
+        return False
+
+
+def join_url(base: str, target: str) -> str:
+    try:
+        return urljoin(base, target)
+    except ValueError:
+        raise MinolProtocolError("Invalid URL in login flow") from None
 
 
 class PortalHttp:
@@ -69,5 +79,5 @@ class PortalHttp:
             reply = await self.request("GET", url)
             if reply.status not in REDIRECTS or not reply.location:
                 return reply
-            url = urljoin(url, reply.location)
+            url = join_url(url, reply.location)
         raise MinolProtocolError("Too many redirects")

@@ -2,6 +2,8 @@
 
 import json
 import logging
+import math
+import re
 from dataclasses import replace
 from typing import Any
 
@@ -67,7 +69,7 @@ class PortalClient:
         try:
             return [
                 Tenant(
-                    row["userNumber"],
+                    _text(row["userNumber"]),
                     f"{row.get('addrStreet') or ''} {row.get('addrHouseNum') or ''}".strip(),
                 )
                 for row in rows
@@ -92,8 +94,8 @@ class PortalClient:
         }
         info = await self._call("POST", "getLayerInfo", selection)
         try:
-            months = [p["key"] for p in info["periods"] if p["type"] == "CALMONTH"]
-            offered = {view["key"] for view in info["views"]}
+            months = [_month(p["key"]) for p in info["periods"] if p["type"] == "CALMONTH"]
+            offered = {_text(view["key"]) for view in info["views"]}
         except (KeyError, TypeError):
             raise MinolProtocolError("Unexpected layer info") from None
         self.views, self.months = sorted(offered), sorted(months)
@@ -188,13 +190,40 @@ class PortalClient:
             raise MinolProtocolError(f"{name} did not return JSON") from None
 
 
+# The messages must not contain the value, which may be personal.
+
+
+def _number(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise MinolProtocolError("Expected a number")
+    return value
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise MinolProtocolError("Expected text")
+    return value
+
+
+def _optional_text(value: Any) -> str | None:
+    return _text(value) if value else None
+
+
+def _month(value: Any) -> str:
+    if not re.fullmatch(r"20[0-9]{2}(0[1-9]|1[0-2])", _text(value)):
+        raise MinolProtocolError("Expected a month")
+    return value
+
+
 def parse_reference(unit: str, data: Any) -> dict[str, float]:
     """Comparison values per month. Empty if they are in another unit."""
     try:
         if not data["table"] or data["table"][0]["unit"] != unit:
             return {}
         return {
-            point["categoryInt"]: point["value"]
+            _month(point["categoryInt"]): _number(point["value"])
             for point in data["chart"]
             if point["keyFigure"] == "REF" and point["value"] is not None
         }
@@ -212,9 +241,9 @@ def parse_consumption(kind: Kind, view: str, data: Any) -> Consumption | None:
         for point in chart:
             if point["keyFigure"] == "REF":  # comparison value, not own consumption
                 continue
-            room = point["keyFigure"] if view.endswith("RAUM") else ""
-            month, value = point["categoryInt"], point["value"]
-            status = point.get("valueStatus") or None
+            room = _text(point["keyFigure"]) if view.endswith("RAUM") else ""
+            month, value = _month(point["categoryInt"]), _number(point["value"])
+            status = _optional_text(point.get("valueStatus"))
             months = rooms.setdefault(room, {})
             if (other := months.get(month)) is not None:  # two rooms of the same name
                 if value is None:
@@ -225,16 +254,16 @@ def parse_consumption(kind: Kind, view: str, data: Any) -> Consumption | None:
             months[month] = MonthlyValue(month, value, status)
         return Consumption(
             kind=kind,
-            unit=table[0]["unit"],
+            unit=_text(table[0]["unit"]),
             rooms={room: [m[key] for key in sorted(m)] for room, m in rooms.items()},
             meters=[
                 Meter(
-                    number=row["gerNr"],
-                    room=row["raum"],
+                    number=_text(row["gerNr"]),
+                    room=_text(row["raum"] or ""),
                     # Meters without any value report 0, which is not a real reading.
-                    reading=row["ablesung"] if row["anzValues"] else None,
-                    status=row.get("valueStatus") or None,
-                    factor=row.get("bewertung") or None,  # 0 if the meter has no values
+                    reading=_number(row["ablesung"]) if row["anzValues"] else None,
+                    status=_optional_text(row.get("valueStatus")),
+                    factor=_number(row.get("bewertung")) or None,  # 0 if the meter has no values
                 )
                 for row in table
             ],
