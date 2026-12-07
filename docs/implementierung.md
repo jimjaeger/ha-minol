@@ -148,6 +148,10 @@ So werden Korrekturen übernommen, und Monate, die das Portal nicht mehr anbiete
 | `MinolConnectionError` | Netzwerk oder Server | Neuer Versuch beim nächsten Abruf |
 | `MinolProtocolError` | Unerwartete Antwort, etwa nach einer Portaländerung | Neuer Versuch beim nächsten Abruf |
 
+### Benachrichtigungen
+
+Monatsbericht, Korrekturen und Störungen lassen sich per Automation an Telegram schicken. Fertige Vorlagen stehen unter [Benachrichtigungen](benachrichtigungen.md). Sie verwenden die Sensoren „Berichtsmonat“, „Letzter Abruf“, Verbrauch und Abweichung sowie die Attribute `month` und `provisional`. Werden diese umbenannt, müssen die Vorlagen angepasst werden.
+
 ### Diagnose-Export
 
 Er nennt Zustand, Fehlerart, angebotene Ansichten und Monate sowie je Monat, ob Werte vorliegen. Exportiert wird nur, was `diagnostics.py` ausdrücklich aufführt: keine Zugangsdaten, Namen, Nummern oder Messwerte.
