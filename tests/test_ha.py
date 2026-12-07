@@ -583,3 +583,13 @@ async def test_pause_applies_to_all_flats_until_login_succeeds(hass, client):
     assert (await start(hass))["reason"] == "already_configured"
     await reload(hass, first)
     assert first.state is ConfigEntryState.LOADED
+
+
+async def test_changed_time_zone_does_not_double_the_history(hass, client):
+    entry = await set_up(hass)
+    before = await rows(hass)
+    await hass.config.async_set_time_zone("UTC")
+    await refresh(hass, entry)
+    await async_wait_recording_done(hass)
+    await hass.config.async_set_time_zone("Europe/Berlin")  # rows() returns local time
+    assert await rows(hass) == before

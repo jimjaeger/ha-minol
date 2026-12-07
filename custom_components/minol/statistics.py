@@ -4,6 +4,7 @@ Sensors cannot do this: they would book a month on the day it was fetched.
 """
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.models import (
@@ -22,6 +23,9 @@ from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .models import Consumption, MonthlyValue
+
+# Not Home Assistant's: changing that would add every month a second time.
+TIME_ZONE = ZoneInfo("Europe/Berlin")
 
 # Minol's unit -> unit and unit class in Home Assistant
 UNITS = {
@@ -110,5 +114,4 @@ async def _async_known_values(hass: HomeAssistant, statistic_id: str) -> dict[da
 
 
 def _month_start(month: str) -> datetime:
-    local = datetime(int(month[:4]), int(month[4:]), 1, tzinfo=dt_util.get_default_time_zone())
-    return dt_util.as_utc(local)
+    return dt_util.as_utc(datetime(int(month[:4]), int(month[4:]), 1, tzinfo=TIME_ZONE))
