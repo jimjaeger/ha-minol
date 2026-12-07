@@ -1,6 +1,6 @@
 # Umsetzungsplan 0.4.1: Fehler aus dem Code-Review beheben
 
-Stand: 7. Dezember 2026. Status: umgesetzt, noch nicht am echten Konto geprüft und installiert. Ausgangspunkt: Commit `af9707e` (Version 0.4.0).
+Stand: 7. Dezember 2026. Status: umgesetzt, noch nicht am echten Konto geprüft und installiert. Ausgangspunkt: Commit `77099e7` (Version 0.4.0).
 
 ## Kontext
 
@@ -329,7 +329,7 @@ Durch den Nutzer:
 - [ ] `custom_components/minol` nach `/config/custom_components/minol` kopieren und HA neu starten
 - [ ] Prüfen: Sensoren haben Werte, Monatssummen stimmen, keine `minol`-Fehler im Protokoll
 
-**Rückweg:** Ordner aus `af9707e` einspielen. Geänderte Statistiken stellt nur das Backup wieder her.
+**Rückweg:** Ordner aus `77099e7` einspielen. Geänderte Statistiken stellt nur das Backup wieder her.
 
 ## Später
 
