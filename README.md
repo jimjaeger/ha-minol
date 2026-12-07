@@ -12,6 +12,7 @@ This is a private project and not affiliated with Minol.
 - **Consumption last month:** for the flat and per room
 - **History per room:** for your own charts
 - **Comparison:** how many percent you are above or below Minol's comparison value
+- **Share of the property:** your part of the whole building's consumption last month
 - **Meter readings and evaluation factors:** for checking your bill
 - **Data quality:** shows when Minol calculated values instead of measuring them
 - **Notifications:** [templates for Telegram](docs/notifications.md)
@@ -72,7 +73,9 @@ entities:
     name: Living room
 ```
 
-The IDs end with the room names used by Minol. You can find your statistics under Developer tools → Statistics. They start with `minol:`.
+For the share of the property, use `stat_types: [mean]`, `chart_type: bar` and the statistic `minol:USER_NUMBER_heating_share`, `…_hot_water_share` or `…_cold_water_share`. The portal only offers the latest month, so the history starts when you install version 0.5.0.
+
+The IDs of rooms end with the room names used by Minol. You can find your statistics under Developer tools → Statistics. They start with `minol:`.
 
 ## Troubleshooting
 

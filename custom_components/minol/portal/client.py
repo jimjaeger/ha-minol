@@ -9,8 +9,8 @@ from typing import Any
 
 import aiohttp
 
-from ..errors import MinolProtocolError
-from ..models import Consumption, Kind, Meter, MonthlyValue, Tenant
+from ..errors import MinolConnectionError, MinolProtocolError
+from ..models import Consumption, Kind, Meter, MonthlyValue, PropertyShare, Tenant
 from .auth import login, open_login, parse_login_page
 from .http import IDENTITY, PORTAL, REDIRECTS, PortalHttp
 
@@ -139,7 +139,28 @@ class PortalClient:
                     )
                     parsed = replace(parsed, reference=reference)
                 result.append(parsed)
-        return result
+        shares = await self._shares(selection) if "dashboard" in offered else {}
+        # Hot water is shared as energy only, otherwise its sensor would exist twice.
+        return [
+            item
+            if item.kind is Kind.HOT_WATER and item.unit != "KWH"
+            else replace(item, share=shares.get(item.kind))
+            for item in result
+        ]
+
+    async def _shares(self, selection: dict) -> dict[Kind, PropertyShare]:
+        """Shares of the property. A nice extra, so problems must not block the consumption."""
+        try:
+            data = await self._call(
+                "POST",
+                "readData",
+                # MO: latest month, PE: year
+                selection | {"dlgKey": "dashboard", "dashBoardKey": "MO", "refObject": "DIN_AVG"},
+            )
+            return parse_shares(data)
+        except (MinolConnectionError, MinolProtocolError) as err:
+            _LOGGER.warning("No shares of the property: %s", err)
+            return {}
 
     async def _reference(
         self, kind: Kind, unit: str, offered: set[str], selection: dict
@@ -237,6 +258,24 @@ def parse_reference(unit: str, data: Any) -> dict[str, float]:
         }
     except (KeyError, TypeError):
         raise MinolProtocolError("Unexpected comparison data") from None
+
+
+def parse_shares(data: Any) -> dict[Kind, PropertyShare]:
+    """Parse the dashboard. It claims KWH even for cold water, which is in m³."""
+    kinds = {query.cons_type: kind for kind, query in QUERIES.items()}
+    result = {}
+    try:
+        for item in data["dashboard"]:
+            kind = kinds.get(item["keyFigure"])
+            values = {p["categoryInt"]: _number(p["value"]) for p in item["data2_2"]}
+            if kind is None or not {"NE", "LG"} <= values.keys():
+                continue
+            (current,) = (p["category"] for p in item["data1"] if p["categoryInt"] == "CURR")
+            month, _, year = _text(current).partition(".")
+            result[kind] = PropertyShare(_month(year + month), values["NE"], values["LG"])
+    except (KeyError, TypeError, ValueError):
+        raise MinolProtocolError("Unexpected dashboard data") from None
+    return result
 
 
 def parse_consumption(kind: Kind, view: str, data: Any) -> Consumption | None:

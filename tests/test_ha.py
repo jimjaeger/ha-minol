@@ -26,7 +26,14 @@ from custom_components.minol.errors import (
     MinolConnectionError,
     MinolProtocolError,
 )
-from custom_components.minol.models import Consumption, Kind, Meter, MonthlyValue, Tenant
+from custom_components.minol.models import (
+    Consumption,
+    Kind,
+    Meter,
+    MonthlyValue,
+    PropertyShare,
+    Tenant,
+)
 
 NUMBER = "000000000001"
 LOGIN = {"email": "me@example.com", "password": "old"}
@@ -348,6 +355,55 @@ async def test_comparison_not_offered_then_lost(hass, client):
     assert comparison(hass).state == "unknown"
 
 
+async def test_share_of_property(hass, client):
+    entry = await set_up(hass)
+    assert state(hass, f"{NUMBER}_heating_share") is None
+    share = PropertyShare("202606", 5.0, 120.0)
+    client.consumption.return_value = [replace(HEATING, share=share)]
+    await refresh(hass, entry)
+    sensor = state(hass, f"{NUMBER}_heating_share")
+    assert float(sensor.state) == 4.0
+    assert sensor.name == "Minol Heating share of property"
+    assert sensor.attributes["unit_of_measurement"] == "%"
+    assert sensor.attributes["month"] == "2026-06"
+    assert sensor.attributes["property"] == 120.0
+    assert device_name(hass, sensor) == "Minol"
+
+    client.consumption.return_value = [HEATING]
+    await refresh(hass, entry)
+    assert state(hass, f"{NUMBER}_heating_share").state == "unknown"
+
+
+async def test_shares_are_collected(hass, client):
+    share_id = f"minol:{NUMBER}_heating_share"
+
+    async def collected(period="hour"):
+        return [
+            (dt_util.as_local(dt_util.utc_from_timestamp(row["start"])).isoformat()[:13], row["mean"])
+            for row in await statistics(hass, share_id, period, {"mean"})
+        ]
+
+    async def fetch(*share):
+        client.consumption.return_value = [replace(HEATING, share=PropertyShare(*share))]
+        await refresh(hass, entry)
+        return await collected()
+
+    entry = await set_up(hass)
+    assert await collected() == []
+    assert await fetch("202606", 5.0, 120.0) == [("2026-06-01T00", 4.0)]
+    # Corrected, then the next month, then a month without a value
+    assert await fetch("202606", 6.0, 94.0) == [("2026-06-01T00", 6.0)]
+    both = [("2026-06-01T00", 6.0), ("2026-07-01T00", 1.0)]
+    assert await fetch("202607", 1.0, 99.0) == both
+    assert await fetch("202608", None, 99.0) == both
+    assert await collected("month") == both
+
+    found = await get_instance(hass).async_add_executor_job(list_statistic_ids, hass, {share_id})
+    assert [(s["name"], s["statistics_unit_of_measurement"]) for s in found] == [
+        ("Minol Street 1 Heating share of property", "%")
+    ]
+
+
 async def test_report_month(hass, client):
     entry = await set_up(hass)
     assert state(hass, f"{NUMBER}_report_month").state == "2026-06"
@@ -386,6 +442,7 @@ async def test_diagnostics(hass, client):
             heating([("202606", 4711.5, "E")], [("202606", 1.0, "F")]),
             meters=[Meter("SERIAL", "Bathroom", 8123.25, None)],
             reference={"202606": 9876.5},
+            share=PropertyShare("202606", 4711.5, 6543.5),
         )
     ]
     entry = await set_up(hass)
@@ -404,7 +461,7 @@ async def test_diagnostics(hass, client):
     text = json.dumps(result, ensure_ascii=False)
     personal = [
         *LOGIN.values(), NUMBER, "Street 1", "Bathroom", "Kitchen", "SERIAL",
-        "4711", "4712", "8123", "9876", "secret message",
+        "4711", "4712", "8123", "9876", "6543", "secret message",
     ]  # fmt: skip
     assert [value for value in personal if value in text] == []
 
@@ -446,12 +503,15 @@ async def test_translations_and_icons_are_complete(hass, client):
     icons = load("icons.json")["entity"]["sensor"]
     assert set(icons) == set(german["entity"]["sensor"])
 
-    cold = Consumption(Kind.COLD_WATER, "M3", HOT_M3.rooms, [], {"202606": 1.0})
-    with_reference = [replace(i, reference={"202606": 1.0}) for i in (HEATING, HOT_KWH)]
+    share = PropertyShare("202606", 1.0, 9.0)
+    cold = Consumption(Kind.COLD_WATER, "M3", HOT_M3.rooms, [], {"202606": 1.0}, share)
+    with_reference = [
+        replace(i, reference={"202606": 1.0}, share=share) for i in (HEATING, HOT_KWH)
+    ]
     client.consumption.return_value = [*with_reference, HOT_M3, cold]
     entry = await set_up(hass)
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(entities) == 15
+    assert len(entities) == 18
     assert {entity.translation_key for entity in entities} <= set(icons)
 
 

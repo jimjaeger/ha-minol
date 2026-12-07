@@ -47,6 +47,23 @@ class Meter:
 
 
 @dataclass(frozen=True)
+class PropertyShare:
+    """Consumption of the flat and of the property in the latest month."""
+
+    month: str  # YYYYMM
+    own: float | None
+    # What the portal calls LG. Its percentages treat this as the property without the flat.
+    rest: float | None
+
+    @property
+    def percent(self) -> float | None:
+        """Like in the portal's pie chart."""
+        if self.own is None or self.rest is None or self.own + self.rest <= 0:
+            return None
+        return round(self.own / (self.own + self.rest) * 100, 1)
+
+
+@dataclass(frozen=True)
 class Consumption:
     kind: Kind
     unit: str  # as delivered, e.g. "KWH" or "M3"
@@ -54,6 +71,7 @@ class Consumption:
     meters: list[Meter]
     # Minol's comparison value per month (YYYYMM)
     reference: dict[str, float] = field(default_factory=dict)
+    share: PropertyShare | None = None
 
     @property
     def key(self) -> str:

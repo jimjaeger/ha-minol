@@ -1,8 +1,8 @@
 # Implementation of the Minol integration
 
-As of 7 December 2026, version 0.4.1
+As of 7 December 2026, version 0.5.0
 
-The integration reads monthly values for heating, hot water and cold water from the Minol customer portal. It turns them into sensors and imports the history for the energy dashboard. Version 0.4.1 runs on Home Assistant 2026.12.1 with a real Minol account.
+The integration reads monthly values for heating, hot water and cold water from the Minol customer portal. It turns them into sensors and imports the history for the energy dashboard. Version 0.4.1 ran on Home Assistant 2026.12.1 with a real Minol account.
 
 The [analysis of existing projects](existing-projects.md) explains why this integration exists.
 
@@ -80,6 +80,14 @@ In addition, there is one request per kind for Minol's comparison values:
 
 If the answer to this request cannot be understood, it is logged and the consumption values are updated anyway.
 
+One more request reads the portal's dashboard (`dlgKey` `dashboard`) for the share of the property. `dashBoardKey` `MO` returns the latest month, `PE` the year. Points to note:
+
+- The portal ignores the requested period, so earlier months are not available.
+- `NE` is the flat, `LG` the property. The portal calculates the share as `NE / (NE + LG)`, so it treats `LG` as the property without the flat. The integration does the same.
+- The unit is always given as `KWH`, although cold water is in m³.
+
+If this request fails, it is logged and everything else is updated anyway.
+
 The portal may also report an expired session with status 200 and an HTML page. The client then logs in again once, unless the session has only just been created.
 
 Unexpected data types lead to a `MinolProtocolError`. The message never contains the value, because it may be personal.
@@ -104,6 +112,7 @@ For any flag, the integration sets the attribute `provisional`.
 | Consumption last month, total | "Minol" | Per kind of consumption |
 | Consumption last month, per room | Meter of the room | Hot water in kWh and m³ |
 | Deviation from the comparison value | "Minol" | Last month in %, negative means less; unknown without a comparison value or if a room is missing |
+| Share of property | "Minol" | Last month in %, per kind of consumption; attributes `month` and `property` (the portal's `LG` value) |
 | Report month | "Minol" | Latest month with at least one value, e.g. `2026-11` |
 | Last fetch | "Minol" | Last successful fetch; stays visible after errors |
 | Reading | One device per meter | Latest reading; without a unit for heat cost allocators |
@@ -120,7 +129,7 @@ Consumption and comparison sensors have these attributes:
 
 New rooms and meters are added automatically.
 
-The portal provides monthly values per room, not per meter. A room's consumption therefore only belongs to the meter's device if the room has exactly one meter with values. Otherwise it stays with "Minol", unless it is the only room: then it is left out because it equals the total.
+The answers used provide monthly values per room, not per meter. A room's consumption therefore only belongs to the meter's device if the room has exactly one meter with values. Otherwise it stays with "Minol", unless it is the only room: then it is left out because it equals the total.
 
 **The consumption sensors and meter readings deliberately have no `state_class`.** Minol reports months in arrears, so Home Assistant would book them on the day they were fetched.
 
@@ -135,7 +144,9 @@ The portal provides monthly values per room, not per meter. A room's consumption
 
 If a kind of consumption has several rooms, each room with values also gets a statistic, e.g. `minol:<user number>_heating_energy_bad`. It is meant for charts. As a source of the energy dashboard it would count twice, because the room is already part of the total.
 
-Each month is booked on the 1st at midnight German time, regardless of the time zone in Home Assistant. Otherwise, changing the time zone would double all months. With every fetch:
+The shares of the property are stored as `minol:<user number>_heating_share`, `…_hot_water_share` and `…_cold_water_share` (mean values in %). Only the latest month can be fetched, so their history grows by one month at a time. Months during which Home Assistant was off are missing.
+
+Each month is booked on the 1st at midnight German time, regardless of the time zone in Home Assistant. Otherwise, changing the time zone would double all months. For the consumption, with every fetch:
 
 1. Read the existing months from the database.
 2. Overwrite them with the values from the portal. If a total lacks a room that has values in other months, only overwrite with a higher value.
@@ -177,6 +188,8 @@ Requirement: [uv](https://docs.astral.sh/uv/)
 ```powershell
 uv run scripts/portal_check.py --no-login   # login page only, no credentials
 uv run scripts/portal_check.py              # login and data retrieval
+uv run scripts/portal_check.py --dashboard  # structure of the dashboard, texts and IDs masked
+uv run scripts/portal_check.py --shares     # are shares of past months available?
 ```
 
 **Portal tests** (Windows or Linux)
@@ -192,7 +205,7 @@ export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv   # separate from the Windo
 uv run --group ha pytest
 ```
 
-The two groups run separately because the Home Assistant test package blocks network access. Currently 42 portal tests and 48 Home Assistant tests pass (with 2026.10.4).
+The two groups run separately because the Home Assistant test package blocks network access. Currently 57 portal tests and 50 Home Assistant tests pass (with 2026.10.4).
 
 **Automatic checks:** On GitHub, `.github/workflows/checks.yml` runs both test groups, hassfest and the HACS check.
 

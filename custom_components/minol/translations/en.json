@@ -529,6 +529,39 @@
           }
         }
       },
+      "heating_share": {
+        "name": "Heating share of property",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "property": {
+            "name": "Property (LG) in kWh"
+          }
+        }
+      },
+      "hot_water_share": {
+        "name": "Hot water share of property",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "property": {
+            "name": "Property (LG) in kWh"
+          }
+        }
+      },
+      "cold_water_share": {
+        "name": "Cold water share of property",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "property": {
+            "name": "Property (LG) in m³"
+          }
+        }
+      },
       "reading": {
         "name": "Reading"
       },

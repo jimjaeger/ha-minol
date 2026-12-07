@@ -529,6 +529,39 @@
           }
         }
       },
+      "heating_share": {
+        "name": "Heizung Anteil an Liegenschaft",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "property": {
+            "name": "Liegenschaft (LG) in kWh"
+          }
+        }
+      },
+      "hot_water_share": {
+        "name": "Warmwasser Anteil an Liegenschaft",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "property": {
+            "name": "Liegenschaft (LG) in kWh"
+          }
+        }
+      },
+      "cold_water_share": {
+        "name": "Kaltwasser Anteil an Liegenschaft",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "property": {
+            "name": "Liegenschaft (LG) in m³"
+          }
+        }
+      },
       "reading": {
         "name": "Zählerstand"
       },

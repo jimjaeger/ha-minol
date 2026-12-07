@@ -13,9 +13,14 @@ from custom_components.minol.errors import (
     MinolConnectionError,
     MinolProtocolError,
 )
-from custom_components.minol.models import Kind
+from custom_components.minol.models import Kind, PropertyShare
 from custom_components.minol.portal import PortalClient
-from custom_components.minol.portal.client import EM_DATA, parse_consumption, parse_reference
+from custom_components.minol.portal.client import (
+    EM_DATA,
+    parse_consumption,
+    parse_reference,
+    parse_shares,
+)
 from custom_components.minol.portal.http import PortalHttp, join_url
 
 TENANT = "/tenant/POLICY"
@@ -32,6 +37,15 @@ def meter(number="A1", room="Bathroom", unit="KWH", reading=12.0, count=2, statu
     }  # fmt: skip
 
 
+def dashboard(kind="HEIZUNG", own=1.0, rest=99.0, month="12.2025"):
+    return {
+        "keyFigure": kind,
+        "data1": [{"categoryInt": "1PREV", "category": ""},
+                  {"categoryInt": "CURR", "category": month}],
+        "data2_2": [{"categoryInt": "NE", "value": own}, {"categoryInt": "LG", "value": rest}],
+    }  # fmt: skip
+
+
 class FakePortal:
     """SAP portal and identity provider on two local ports."""
 
@@ -43,6 +57,8 @@ class FakePortal:
         self.acs = None  # overrides the target of the SAML form
         self.always_expired = False
         self.broken_reference = False
+        self.dashboard = {"dashboard": [dashboard(), dashboard("WARMWASSER", 5.0, 95.0)]}
+        self.dashboard_status = 200
         self.month = "202512"
 
     async def __aenter__(self):
@@ -126,6 +142,8 @@ class FakePortal:
                             {"type": "CALYEAR", "key": "2026"}],
                 "views": [{"key": k} for k in ("dashboard", "100EH", "100EHRAUM", "200RAUM")],
             })  # fmt: skip
+        if body.get("dlgKey") == "dashboard":
+            return web.json_response(self.dashboard, status=self.dashboard_status)
         if body["refObject"] != "NOREF" and self.broken_reference:
             return web.json_response({"oops": 1})
         return web.json_response({
@@ -161,6 +179,7 @@ def test_login_and_fetch():
         ]  # fmt: skip
         # The fake portal has no view with comparison values for hot water.
         assert [c.reference for c in result] == [{"202512": 3.0}, {}, {}]
+        assert [c.share and c.share.percent for c in result] == [1.0, 5.0, None]
         assert client.months == ["202512", "202601"]
         assert "100EH" in client.views
 
@@ -170,7 +189,8 @@ def test_login_and_fetch():
     assert name == "readData"
     assert body["dlgKey"] == "100EHRAUM"
     assert (body["timelineStart"], body["timelineEndTxt"]) == ("202512", "01.2026")
-    (reference,) = [body for _, body in portal.requests if body["refObject"] == "DIN_AVG"]
+    (reference, shares) = [body for _, body in portal.requests if body["refObject"] == "DIN_AVG"]
+    assert (shares["dlgKey"], shares["dashBoardKey"]) == ("dashboard", "MO")
     assert (reference["dlgKey"], reference["valuesInKWH"]) == ("100EH", True)
 
 
@@ -185,6 +205,52 @@ def test_broken_comparison_does_not_block_consumption():
         assert result[0].rooms["Bathroom"][0].value == 1.5
 
     with_client(portal, test)
+
+
+@pytest.mark.parametrize(("status", "answer"), [(200, {"oops": 1}), (500, {}), (503, {})])
+def test_broken_dashboard_does_not_block_consumption(status, answer):
+    portal = FakePortal()
+    portal.dashboard_status, portal.dashboard = status, answer
+
+    async def test(client):
+        result = await client.consumption("000000000001")
+        assert [c.share for c in result] == [None, None, None]
+        assert result[0].rooms["Bathroom"][0].value == 1.5
+
+    with_client(portal, test)
+
+
+def test_shares():
+    data = {"dashboard": [dashboard(), dashboard("KALTWASSER", None, 2.0), dashboard("OTHER")]}
+    assert parse_shares(data) == {
+        Kind.HEATING: PropertyShare("202512", 1.0, 99.0),
+        Kind.COLD_WATER: PropertyShare("202512", None, 2.0),
+    }
+    assert parse_shares({"dashboard": []}) == {}
+
+
+@pytest.mark.parametrize(
+    ("own", "rest", "percent"),
+    [(1.913, 53.098, 3.5), (0, 10.0, 0.0), (None, 1.0, None), (1.0, None, None), (0, 0, None)],
+)
+def test_share_in_percent(own, rest, percent):
+    assert PropertyShare("202512", own, rest).percent == percent
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        None,
+        [],
+        {"dashboard": None},
+        {"dashboard": [dashboard(own="1,5")]},
+        {"dashboard": [dashboard(month="2025")]},
+        {"dashboard": [dashboard() | {"data1": []}]},
+    ],
+)
+def test_unexpected_dashboard(data):
+    with pytest.raises(MinolProtocolError):
+        parse_shares(data)
 
 
 def test_comparison_values():

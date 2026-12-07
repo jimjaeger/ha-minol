@@ -43,6 +43,15 @@
       "cold_water_volume_comparison": {
         "default": "mdi:scale-balance"
       },
+      "heating_share": {
+        "default": "mdi:chart-donut"
+      },
+      "hot_water_share": {
+        "default": "mdi:chart-donut"
+      },
+      "cold_water_share": {
+        "default": "mdi:chart-donut"
+      },
       "reading": {
         "default": "mdi:counter"
       },

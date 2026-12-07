@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import MinolConfigEntry, MinolCoordinator
-from .models import Consumption, Kind, Meter, MonthlyValue
+from .models import Consumption, Kind, Meter, MonthlyValue, PropertyShare
 from .portal import PORTAL
 from .units import get_unit
 
@@ -60,6 +60,8 @@ async def async_setup_entry(
                     entities.append(MonthSensor(coordinator, item, room))
             if item.reference:
                 entities.append(ComparisonSensor(coordinator, item))
+            if item.share:
+                entities.append(ShareSensor(coordinator, item.kind))
             # Removed meters stay in the portal's list without a reading.
             for meter in item.meters:
                 if meter.reading is None:
@@ -186,6 +188,34 @@ class ComparisonSensor(FlatSensor):
             return None
         own, reference = latest
         return month_attributes(own) | {"reference": reference}
+
+
+class ShareSensor(FlatSensor):
+    """The flat's share of the property's consumption in the latest month."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: MinolCoordinator, kind: Kind) -> None:
+        super().__init__(coordinator, f"{kind}_share")
+        self._kind = kind
+
+    @property
+    def _share(self) -> PropertyShare | None:
+        for item in self.coordinator.data:
+            if item.kind is self._kind and item.share:
+                return item.share
+        return None
+
+    @property
+    def native_value(self) -> float | None:
+        return self._share.percent if self._share else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if (share := self._share) is None:
+            return None
+        return {"month": f"{share.month[:4]}-{share.month[4:]}", "property": share.rest}
 
 
 class ReportMonthSensor(FlatSensor):

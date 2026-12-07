@@ -33,6 +33,7 @@ async def async_get_config_entry_diagnostics(
                 "unit": item.unit,
                 "rooms": len(item.rooms),
                 "meters": len(item.meters),
+                "has_share": item.share is not None,
                 "meters_with_reading": sum(m.reading is not None for m in item.meters),
                 "months": {
                     total.month: {
