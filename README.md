@@ -25,14 +25,22 @@ Minol provides **monthly values only**. Daily values or leak warnings are not po
 
 ## Installation
 
-1. Copy the folder `custom_components/minol` to `/config/custom_components/minol` in Home Assistant.
-2. Restart Home Assistant.
-3. Settings → Devices & services → Add integration → **Minol**.
-4. Enter the e-mail address and password of your Minol customer portal account.
+**With [HACS](https://hacs.xyz):**
+
+1. HACS → three-dot menu → Custom repositories: add `https://github.com/jimjaeger/ha-minol` with the type "Integration".
+2. Search for **Minol** in HACS and download it.
+3. Restart Home Assistant.
+
+**Without HACS:** Copy the folder `custom_components/minol` to `/config/custom_components/minol` and restart Home Assistant.
+
+**Then set it up:**
+
+1. Settings → Devices & services → Add integration → **Minol**.
+2. Enter the e-mail address and password of your Minol customer portal account.
 
 Home Assistant then asks for the areas of the devices. This is optional.
 
-**Updating:** Replace the folder and restart Home Assistant. There is no need to set it up again.
+**Updating:** Update in HACS or replace the folder, then restart Home Assistant. There is no need to set it up again.
 
 ## Energy dashboard
 
@@ -83,6 +91,9 @@ Home Assistant stores your password unencrypted in its configuration, and theref
 - [Notifications via Telegram](docs/notifications.md)
 - [Implementation](docs/implementation.md): structure, portal interface, development and tests
 - [Analysis of existing projects](docs/existing-projects.md)
-- Completed plans: [version 0.2](docs/plan-0.2.md), [version 0.4.1](docs/plan-0.4.1.md)
+
+## License
+
+[MIT](LICENSE)
 
 The portal login was worked out with the help of the MIT-licensed projects [ha-minol-verbrauchsanzeige](https://github.com/andyblenk/ha-minol-verbrauchsanzeige) and [minol](https://github.com/BastiOfBerlin/minol).

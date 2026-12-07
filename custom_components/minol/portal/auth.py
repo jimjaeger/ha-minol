@@ -2,6 +2,8 @@
 
 The sequence was worked out with the help of the MIT-licensed projects
 andyblenk/ha-minol-verbrauchsanzeige and BastiOfBerlin/minol.
+
+Portions Copyright (c) 2026 Andreas Blenk, MIT License.
 """
 
 import json

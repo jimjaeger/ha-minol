@@ -194,9 +194,11 @@ uv run --group ha pytest
 
 The two groups run separately because the Home Assistant test package blocks network access. Currently 42 portal tests and 48 Home Assistant tests pass (with 2026.10.4).
 
+**Automatic checks:** On GitHub, `.github/workflows/checks.yml` runs both test groups, hassfest and the HACS check.
+
 **Language:** Code and documentation are in English. German remains in `translations/de.json` and in the statistic names in `statistics.py`, because Home Assistant shows them to German users, and in terms defined by the portal.
 
-**Install:** Copy `custom_components/minol` to `/config/custom_components/minol`, restart Home Assistant and add Minol under "Devices & services". Requires Home Assistant 2026.10 or later.
+**Install without HACS:** Copy `custom_components/minol` to `/config/custom_components/minol`, restart Home Assistant and add Minol under "Devices & services". Requires Home Assistant 2026.10 or later.
 
 ## Known limitations
 
@@ -208,6 +210,4 @@ The two groups run separately because the Home Assistant test package blocks net
 
 ## Open
 
-- License, documentation link and issue link in the manifest, required for publishing via HACS
-- Automatic checks with hassfest and HACS
 - Minol app as a second data source, if needed
