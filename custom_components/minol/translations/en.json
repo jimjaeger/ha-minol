@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Credentials for the Minol customer portal (webservices.minol.com).",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "flat": {
+        "description": "Which flat do you want to set up?",
+        "data": {
+          "user_number": "Flat"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in again",
+        "description": "Minol rejected the login for {email}. Please enter the current password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Wrong email or password.",
+      "cannot_connect": "Minol cannot be reached.",
+      "unexpected_answer": "Minol answered unexpectedly. Please check whether you can log in with a browser.",
+      "no_flat": "The account has no flat with consumption data."
+    },
+    "abort": {
+      "already_configured": "This flat is already set up.",
+      "reauth_successful": "Login successful."
+    }
+  },
+  "device": {
+    "meter_heating": {
+      "name": "Heat cost allocator {room}"
+    },
+    "meter_hot_water": {
+      "name": "Hot water meter {room}"
+    },
+    "meter_cold_water": {
+      "name": "Cold water meter {room}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "heating_energy": {
+        "name": "Heating last month"
+      },
+      "heating_energy_room": {
+        "name": "Heating {room} last month"
+      },
+      "heating_units": {
+        "name": "Heating units last month"
+      },
+      "heating_units_room": {
+        "name": "Heating units {room} last month"
+      },
+      "hot_water_energy": {
+        "name": "Hot water energy last month"
+      },
+      "hot_water_energy_room": {
+        "name": "Hot water energy {room} last month"
+      },
+      "hot_water_volume": {
+        "name": "Hot water last month"
+      },
+      "hot_water_volume_room": {
+        "name": "Hot water {room} last month"
+      },
+      "cold_water_volume": {
+        "name": "Cold water last month"
+      },
+      "cold_water_volume_room": {
+        "name": "Cold water {room} last month"
+      },
+      "reading": {
+        "name": "Reading"
+      }
+    }
+  }
+}

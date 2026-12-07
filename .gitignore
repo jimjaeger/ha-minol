@@ -1,0 +1,6 @@
+# HAR-Aufzeichnungen enthalten Passwörter und persönliche Daten
+*.har
+.env*
+.venv/
+__pycache__/
+.pytest_cache/

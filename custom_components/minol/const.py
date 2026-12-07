@@ -1,0 +1,4 @@
+"""Constants."""
+
+DOMAIN = "minol"
+CONF_USER_NUMBER = "user_number"

@@ -1,0 +1,168 @@
+# Implementierung der Minol-Integration
+
+Stand: 7. Dezember 2026, Version 0.1.0
+
+Die Integration liest Monatswerte für Heizung, Warm- und Kaltwasser aus dem Minol-Kundenportal. Sie legt daraus Sensoren an und importiert die Historie für das Energie-Dashboard. Sie läuft auf Home Assistant 2026.12.0 mit einem echten Minol-Konto.
+
+Warum es eine eigene Integration gibt, steht in der [Analyse bestehender Projekte](analyse-bestehende-projekte.md).
+
+## Aufbau
+
+```mermaid
+flowchart LR
+    P[Minol-Portal] --> C[portal/<br>Anmeldung und Abruf]
+    C --> M[models.py<br>Datenmodell]
+    M --> K[coordinator.py<br>alle 12 Stunden]
+    K --> S[sensor.py<br>Sensoren]
+    K --> T[statistics.py<br>Langzeitstatistik]
+    T --> E[Energie-Dashboard]
+```
+
+Alles unter `custom_components/minol/`:
+
+| Datei | Aufgabe |
+|---|---|
+| `portal/http.py` | HTTP-Zugriff, nur auf Portal und Anmeldedienst |
+| `portal/auth.py` | Anmeldung |
+| `portal/client.py` | Abruf und Umwandlung der Verbrauchsdaten |
+| `models.py` | Datenmodell, unabhängig von der Quelle |
+| `errors.py` | Fehlerklassen |
+| `coordinator.py` | Regelmäßiger Abruf |
+| `sensor.py` | Sensoren und Geräte |
+| `statistics.py` | Import der Monatshistorie |
+| `config_flow.py` | Einrichtung und erneute Anmeldung |
+| `translations/` | Texte auf Deutsch und Englisch |
+
+`portal/`, `models.py` und `errors.py` benötigen kein Home Assistant. Deshalb laufen Prüfskript und Portaltests auch ohne, und eine zweite Datenquelle wie die Minol-App ließe sich ergänzen. Damit das so bleibt, importiert `__init__.py` Home Assistant erst bei Bedarf.
+
+## Portal
+
+### Anmeldung
+
+Das Portal ist ein SAP-System, das Azure B2C als Anmeldedienst nutzt (SAML):
+
+1. Portal aufrufen; es leitet mit `saml2idp=B2C-Minol-Tenant` zu Azure B2C weiter.
+2. Aus der Anmeldeseite (`SETTINGS`) CSRF-Token und Transaktion lesen.
+3. E-Mail und Passwort an `SelfAsserted` senden.
+4. Über `confirmed` die SAML-Antwort abholen.
+5. Die SAML-Antwort und die folgenden Formulare an das Portal senden, bis es das Cookie `MYSAPSSO2` setzt.
+
+Dabei ist zu beachten:
+
+- **Cookies nicht in Anführungszeichen setzen** (`quote_cookie=False`), sonst werden die Anmelde-Cookies verfälscht.
+- **URLs nicht neu kodieren**, sonst kann der Parameter `SAMLRequest` ungültig werden.
+- **Minol leitet auf URLs mit explizitem Port `:443` weiter.** Der Host-Vergleich berücksichtigt das.
+- **Eigene HTTP-Sitzung pro Client**, denn jede Anmeldung löscht alle Cookies.
+
+### Datenabruf
+
+Pfad: `/minol.com~kundenportal~em~web/rest/EMData/`
+
+| Endpunkt | Liefert |
+|---|---|
+| `getUserTenants` | Wohnungen des Kontos |
+| `getLayerInfo` | Verfügbare Ansichten und Monate |
+| `readData` | Monatswerte je Raum (`chart`) und Zähler (`table`) |
+
+Pro Abruf gibt es einen `readData`-Aufruf je Verbrauchsart. Warmwasser wird zweimal abgefragt, in kWh und in m³ (`valuesInKWH`).
+
+Eine abgelaufene Sitzung meldet das Portal auch mit Status 200 und einer HTML-Seite. Der Client meldet sich dann einmal neu an.
+
+### Statuskennzeichen
+
+| Wert | Bedeutung laut Portal |
+|---|---|
+| leer | Keine Besonderheit |
+| `E` | Enthält rechnerische Ersatzwerte |
+| `F` | Nicht alle Werte per Funk übermittelt oder durch Ersatzwerte simuliert |
+| `B` | `E` und `F` |
+
+Die Integration setzt bei jedem Kennzeichen das Attribut `provisional`.
+
+## Home Assistant
+
+### Sensoren
+
+| Sensor | Gerät | Wert |
+|---|---|---|
+| Verbrauch letzter Monat | „Minol“ | Je Verbrauchsart, gesamt und je Raum |
+| Zählerstand | Ein Gerät je Zähler | Letzter Stand; bei Heizkostenverteilern ohne Einheit |
+
+Die Verbrauchssensoren haben die Attribute `month`, `provisional` und `status`. Neue Räume und Zähler kommen automatisch hinzu.
+
+**Die Sensoren haben absichtlich keine `state_class`.** Minol meldet Monate im Nachhinein, Home Assistant würde sie sonst am Tag des Abrufs verbuchen.
+
+### Langzeitstatistik
+
+| Statistik-ID | Einheit | Bereich im Energie-Dashboard |
+|---|---|---|
+| `minol:<Nutzernummer>_heating_energy` | kWh | Gas |
+| `minol:<Nutzernummer>_hot_water_energy` | kWh | Gas |
+| `minol:<Nutzernummer>_hot_water_volume` | m³ | Wasser |
+| `minol:<Nutzernummer>_cold_water_volume` | m³ | Wasser |
+
+Jeder Monat wird auf den 1. um 0 Uhr Ortszeit gebucht. Bei jedem Abruf:
+
+1. vorhandene Monate aus der Datenbank lesen
+2. mit den Portalwerten überschreiben
+3. alle Summen neu berechnen und speichern
+
+So werden Korrekturen übernommen, und Monate, die das Portal nicht mehr anbietet, bleiben erhalten. Ein fehlender Wert wird nie als 0 gespeichert.
+
+### Fehler
+
+| Fehler | Ursache | Verhalten im Betrieb |
+|---|---|---|
+| `MinolAuthError` | Zugangsdaten abgelehnt | Fragt nach dem Passwort; keine Wiederholung, um eine Kontosperre zu vermeiden |
+| `MinolConnectionError` | Netzwerk oder Server | Neuer Versuch beim nächsten Abruf |
+| `MinolProtocolError` | Unerwartete Antwort, etwa nach einer Portaländerung | Neuer Versuch beim nächsten Abruf |
+
+## Sicherheit
+
+- Anfragen gehen nur an `webservices.minol.com` und `minolauth.b2clogin.com`, auch nach Weiterleitungen.
+- Fehlermeldungen enthalten keine URLs, weil darin Anmelde-Token stehen können.
+- Home Assistant speichert das Passwort unverschlüsselt in seiner Konfiguration und damit auch in Backups.
+- HAR-Dateien enthalten Passwörter und sind per `.gitignore` ausgeschlossen.
+
+## Entwicklung
+
+Voraussetzung: [uv](https://docs.astral.sh/uv/)
+
+**Portal prüfen**
+
+```powershell
+uv run scripts/portal_check.py --no-login   # nur Anmeldeseite, ohne Zugangsdaten
+uv run scripts/portal_check.py              # Anmeldung und Abruf
+```
+
+**Portaltests** (Windows oder Linux)
+
+```powershell
+uv run pytest
+```
+
+**Home-Assistant-Tests** (nur Linux oder WSL)
+
+```bash
+export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv   # getrennt von der Windows-Umgebung
+uv run --group ha pytest
+```
+
+Beide Testgruppen laufen getrennt, weil das Home-Assistant-Testpaket Netzwerkzugriffe sperrt. Stand heute bestehen 18 Portaltests und 17 Home-Assistant-Tests (mit 2026.10.4).
+
+**Installieren:** `custom_components/minol` nach `/config/custom_components/minol` kopieren, Home Assistant neu starten und unter „Geräte & Dienste“ Minol hinzufügen. Benötigt Home Assistant ab 2026.10.
+
+## Bekannte Grenzen
+
+- **Nur Monatswerte**, feinere bietet das Portal nicht.
+- **Keine offizielle Schnittstelle:** Änderungen am Portal können die Integration lahmlegen. Dann zuerst das Prüfskript ausführen.
+- **Summen können unvollständig sein:** Fehlt der Wert eines Raums, zählt die Monatssumme nur die übrigen.
+- **Gleichnamige Räume** werden zusammengezählt.
+
+## Offen
+
+- Vergleichswerte von Minol als Sensor
+- Diagnose-Export ohne persönliche Daten
+- Icon, Lizenz sowie Dokumentations- und Issue-Link im Manifest, nötig für eine Veröffentlichung über HACS
+- Automatische Prüfung mit hassfest und HACS
+- Minol-App als zweite Datenquelle, falls nötig

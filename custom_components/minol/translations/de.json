@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Zugangsdaten für das Minol-Kundenportal (webservices.minol.com).",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "flat": {
+        "description": "Welche Wohnung soll eingerichtet werden?",
+        "data": {
+          "user_number": "Wohnung"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Neu anmelden",
+        "description": "Minol hat die Anmeldung für {email} abgelehnt. Bitte das aktuelle Passwort eingeben.",
+        "data": {
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "E-Mail oder Passwort falsch.",
+      "cannot_connect": "Minol ist nicht erreichbar.",
+      "unexpected_answer": "Minol hat unerwartet geantwortet. Bitte prüfen, ob die Anmeldung im Browser klappt.",
+      "no_flat": "Das Konto hat keine Wohnung mit Verbrauchsdaten."
+    },
+    "abort": {
+      "already_configured": "Diese Wohnung ist bereits eingerichtet.",
+      "reauth_successful": "Anmeldung erfolgreich."
+    }
+  },
+  "device": {
+    "meter_heating": {
+      "name": "Heizkostenverteiler {room}"
+    },
+    "meter_hot_water": {
+      "name": "Warmwasserzähler {room}"
+    },
+    "meter_cold_water": {
+      "name": "Kaltwasserzähler {room}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "heating_energy": {
+        "name": "Heizung letzter Monat"
+      },
+      "heating_energy_room": {
+        "name": "Heizung {room} letzter Monat"
+      },
+      "heating_units": {
+        "name": "Heizung Einheiten letzter Monat"
+      },
+      "heating_units_room": {
+        "name": "Heizung Einheiten {room} letzter Monat"
+      },
+      "hot_water_energy": {
+        "name": "Warmwasser Energie letzter Monat"
+      },
+      "hot_water_energy_room": {
+        "name": "Warmwasser Energie {room} letzter Monat"
+      },
+      "hot_water_volume": {
+        "name": "Warmwasser letzter Monat"
+      },
+      "hot_water_volume_room": {
+        "name": "Warmwasser {room} letzter Monat"
+      },
+      "cold_water_volume": {
+        "name": "Kaltwasser letzter Monat"
+      },
+      "cold_water_volume_room": {
+        "name": "Kaltwasser {room} letzter Monat"
+      },
+      "reading": {
+        "name": "Zählerstand"
+      }
+    }
+  }
+}

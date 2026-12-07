@@ -1,0 +1,276 @@
+"""Portal client against a fake portal. All data is made up."""
+
+import asyncio
+import json
+
+import aiohttp
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+
+from custom_components.minol.errors import (
+    MinolAuthError,
+    MinolConnectionError,
+    MinolProtocolError,
+)
+from custom_components.minol.models import Kind
+from custom_components.minol.portal import PortalClient
+from custom_components.minol.portal.client import EM_DATA, parse_consumption
+from custom_components.minol.portal.http import PortalHttp
+
+TENANT = "/tenant/POLICY"
+
+
+def point(month, name, value, status=None):
+    return {"categoryInt": month, "keyFigure": name, "value": value, "valueStatus": status}
+
+
+def meter(number="A1", room="Bad", unit="KWH", reading=12.0, count=2, status=None):
+    return {
+        "gerNr": number, "raum": room, "unit": unit, "ablesung": reading,
+        "anzValues": count, "valueStatus": status,
+    }  # fmt: skip
+
+
+class FakePortal:
+    """SAP portal and identity provider on two local ports."""
+
+    def __init__(self):
+        self.logins = 0
+        self.requests = []
+        self.valid_ticket = None
+        self.login_status = "200"
+        self.acs = None  # overrides the target of the SAML form
+        self.always_expired = False
+
+    async def __aenter__(self):
+        portal, identity = web.Application(), web.Application()
+        portal.router.add_get("/", self.start)
+        portal.router.add_get("/minol.com~kundenportal~login~saml/", self.to_identity)
+        portal.router.add_post("/saml2/sp/acs", self.assertion)
+        portal.router.add_post("/second", self.ticket)
+        portal.router.add_route("*", EM_DATA + "/{name}", self.data)
+        identity.router.add_get("/login", self.login_page)
+        identity.router.add_post(TENANT + "/SelfAsserted", self.credentials)
+        identity.router.add_get(TENANT + "/api/Combined/confirmed", self.confirmed)
+        self.servers = TestServer(portal), TestServer(identity)
+        for server in self.servers:
+            await server.start_server()
+        self.portal, self.identity = (str(s.make_url("")).rstrip("/") for s in self.servers)
+        return self
+
+    async def __aexit__(self, *_):
+        for server in self.servers:
+            await server.close()
+
+    async def start(self, request):
+        return web.Response(text="start")
+
+    async def to_identity(self, request):
+        # Not HTTPFound: that would normalise the URL.
+        location = f"{self.identity}/login?SAMLRequest=a%2Fb%3D"
+        return web.Response(status=302, headers={"Location": location})
+
+    async def login_page(self, request):
+        assert "SAMLRequest=a%2Fb%3D" in request.raw_path
+        settings = {"csrf": "c+/=", "transId": "StateProperties=x", "api": "Combined",
+                    "hosts": {"tenant": TENANT}}  # fmt: skip
+        return web.Response(
+            text=f'<script>var SETTINGS = {json.dumps(settings)}; var A={{"ID":"signInName"}}</script>',
+            content_type="text/html",
+        )
+
+    async def credentials(self, request):
+        self.logins += 1
+        form = await request.post()
+        assert form["signInName"] == "me@example.com" and form["password"] == "p&ss+"
+        assert request.headers["X-CSRF-TOKEN"] == "c+/="
+        assert dict(request.query) == {"tx": "StateProperties=x", "p": "POLICY"}
+        return web.json_response({"status": self.login_status})
+
+    async def confirmed(self, request):
+        assert request.query["csrf_token"] == "c+/="
+        action = self.acs or f"{self.portal}/saml2/sp/acs"
+        return web.Response(
+            text=f'<form action="{action}"><input name="SAMLResponse" value="a&#x2B;b"></form>',
+            content_type="text/html",
+        )
+
+    async def assertion(self, request):
+        assert (await request.post())["SAMLResponse"] == "a+b"
+        return web.Response(
+            text='<form action="/second"><input name="x" value="1"></form>',
+            content_type="text/html",
+        )
+
+    async def ticket(self, request):
+        self.valid_ticket = f"t{self.logins}"
+        response = web.Response(text="ok")
+        response.set_cookie("MYSAPSSO2", self.valid_ticket)
+        return response
+
+    async def data(self, request):
+        if self.always_expired or request.cookies.get("MYSAPSSO2") != self.valid_ticket:
+            return web.Response(text="<html>login</html>", content_type="text/html")
+        name = request.match_info["name"]
+        if name == "getUserTenants":
+            return web.json_response([{"userNumber": "000000000001", "addrStreet": "Weg"}])
+        body = await request.json()
+        self.requests.append((name, body))
+        if name == "getLayerInfo":
+            return web.json_response({
+                "periods": [{"type": "CALMONTH", "key": "202512"},
+                            {"type": "CALMONTH", "key": "202601"},
+                            {"type": "CALYEAR", "key": "2026"}],
+                "views": [{"key": k} for k in ("dashboard", "100EH", "100EHRAUM", "200RAUM")],
+            })  # fmt: skip
+        return web.json_response({
+            "table": [meter(unit="KWH" if body["valuesInKWH"] else "M3")],
+            "chart": [point("202512", "Bad", 1.5)],
+        })  # fmt: skip
+
+
+def with_client(portal, test):
+    async def run():
+        async with portal:
+            jar = aiohttp.CookieJar(unsafe=True, quote_cookie=False)  # unsafe: IP addresses
+            async with aiohttp.ClientSession(cookie_jar=jar) as session:
+                await test(
+                    PortalClient(
+                        session, "me@example.com", "p&ss+",
+                        portal=portal.portal, identity=portal.identity,
+                    )
+                )  # fmt: skip
+
+    asyncio.run(run())
+
+
+def test_login_and_fetch():
+    portal = FakePortal()
+
+    async def test(client):
+        (tenant,) = await client.tenants()
+        assert tenant.label == "Weg"
+        result = await client.consumption(tenant.user_number)
+        assert [(c.kind, c.unit) for c in result] == [
+            (Kind.HEATING, "KWH"), (Kind.HOT_WATER, "KWH"), (Kind.HOT_WATER, "M3"),
+        ]  # fmt: skip
+
+    with_client(portal, test)
+    assert portal.logins == 1
+    name, body = portal.requests[1]
+    assert name == "readData"
+    assert body["dlgKey"] == "100EHRAUM"
+    assert (body["timelineStart"], body["timelineEndTxt"]) == ("202512", "01.2026")
+
+
+def test_expired_session_logs_in_again():
+    portal = FakePortal()
+
+    async def test(client):
+        await client.tenants()
+        portal.valid_ticket = "other"
+        await client.tenants()
+
+    with_client(portal, test)
+    assert portal.logins == 2
+
+
+def test_permanently_rejected_session_stops():
+    portal = FakePortal()
+    portal.always_expired = True
+
+    async def test(client):
+        with pytest.raises(MinolProtocolError):
+            await client.tenants()
+
+    with_client(portal, test)
+    assert portal.logins == 2
+
+
+def test_wrong_password_is_not_retried():
+    portal = FakePortal()
+    portal.login_status = "400"
+
+    async def test(client):
+        with pytest.raises(MinolAuthError):
+            await client.tenants()
+
+    with_client(portal, test)
+    assert portal.logins == 1
+
+
+@pytest.mark.parametrize("status", ["429", "500"])
+def test_temporary_login_problem_is_not_a_wrong_password(status):
+    portal = FakePortal()
+    portal.login_status = status
+
+    async def test(client):
+        with pytest.raises(MinolConnectionError):
+            await client.tenants()
+
+    with_client(portal, test)
+
+
+def test_saml_response_is_not_sent_elsewhere():
+    portal = FakePortal()
+    portal.acs = "https://evil.example/acs"
+
+    async def test(client):
+        with pytest.raises(MinolProtocolError):
+            await client.tenants()
+
+    with_client(portal, test)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://evil.example/", "http://webservices.minol.com/", "/relative"]
+)
+def test_only_known_hosts(url):
+    with pytest.raises(MinolProtocolError):
+        asyncio.run(PortalHttp(None).request("GET", url))
+
+
+def test_explicit_default_port_is_the_same_host():
+    assert PortalHttp(None).on_portal("https://webservices.minol.com:443/x")
+
+
+def test_missing_and_provisional_values():
+    data = {
+        "table": [meter("OLD", reading=0, count=0, status="F"), meter("NEW")],
+        "chart": [
+            point("202602", "Bad", 3.0, "E"),
+            point("202601", "Bad", None, "F"),
+            point("202603", "Bad", 0),
+            point("202603", "REF", 99.0),
+        ],
+    }
+    result = parse_consumption(Kind.HOT_WATER, "200RAUM", data)
+    assert list(result.rooms) == ["Bad"]
+    missing, estimated, zero = result.rooms["Bad"]
+    assert missing.month == "202601" and missing.value is None
+    assert estimated.value == 3.0 and estimated.provisional
+    assert zero.value == 0 and not zero.provisional
+    assert [(m.number, m.reading) for m in result.meters] == [("OLD", None), ("NEW", 12.0)]
+
+
+def test_rooms_of_the_same_name_are_added_up():
+    data = {
+        "table": [meter()],
+        "chart": [point("202601", "Zimmer", 1.0), point("202601", "Zimmer", 2.0, "E"),
+                  point("202602", "Zimmer", 4.0), point("202602", "Zimmer", None, "F")],
+    }  # fmt: skip
+    january, february = parse_consumption(Kind.HEATING, "100EHRAUM", data).rooms["Zimmer"]
+    assert (january.value, january.status) == (3.0, "E")
+    assert (february.value, february.status) == (4.0, "F")
+
+
+def test_view_without_rooms():
+    data = {"table": [meter()], "chart": [point("202601", "HEIZUNG", 1.0)]}
+    assert list(parse_consumption(Kind.HEATING, "100EH", data).rooms) == [""]
+
+
+@pytest.mark.parametrize("data", [None, [], {}, {"table": [{}], "chart": []}])
+def test_unexpected_data(data):
+    with pytest.raises(MinolProtocolError):
+        parse_consumption(Kind.HEATING, "100EH", data)

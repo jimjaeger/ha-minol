@@ -1,0 +1,179 @@
+"""Read consumption data from the portal."""
+
+import json
+from typing import Any
+
+import aiohttp
+
+from ..errors import MinolProtocolError
+from ..models import Consumption, Kind, Meter, MonthlyValue, Tenant
+from .auth import login
+from .http import IDENTITY, PORTAL, REDIRECTS, PortalHttp
+
+EM_DATA = "/minol.com~kundenportal~em~web/rest/EMData"
+
+# Preferred view first; accounts differ in which ones they offer.
+VIEWS = {
+    Kind.HEATING: ("HEIZUNG", ("100EHRAUM", "100KWHRAUM", "100EH", "100KWH")),
+    Kind.HOT_WATER: ("WARMWASSER", ("200RAUM", "200")),
+    Kind.COLD_WATER: ("KALTWASSER", ("300RAUM", "300")),
+}
+
+
+class _SessionExpired(Exception):
+    pass
+
+
+def create_cookie_jar() -> aiohttp.CookieJar:
+    """Cookie jar for the portal. Quoting would corrupt the login cookies."""
+    return aiohttp.CookieJar(quote_cookie=False)
+
+
+class PortalClient:
+    """Needs a session of its own: logging in clears all cookies."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        email: str,
+        password: str,
+        *,
+        portal: str = PORTAL,
+        identity: str = IDENTITY,
+    ) -> None:
+        self._http = PortalHttp(session, portal, identity)
+        self._email = email
+        self._password = password
+        self._logged_in = False
+
+    async def tenants(self) -> list[Tenant]:
+        rows = await self._call("GET", "getUserTenants")
+        try:
+            return [
+                Tenant(
+                    row["userNumber"],
+                    f"{row.get('addrStreet') or ''} {row.get('addrHouseNum') or ''}".strip(),
+                )
+                for row in rows
+            ]
+        except (AttributeError, KeyError, TypeError):
+            raise MinolProtocolError("Unexpected tenant list") from None
+
+    async def consumption(self, user_number: str) -> list[Consumption]:
+        """Return every month the portal offers.
+
+        Hot water appears twice: as energy (KWH) and as volume (M3).
+        """
+        selection = {
+            "userNum": user_number,
+            "layer": "NE",
+            "scale": "CALMONTH",
+            "chartRefUnit": "ABS",
+            "refObject": "DEFAULT",
+            "consType": "HEIZUNG",
+            "dashBoardKey": "PE",
+            "valuesInKWH": True,
+        }
+        info = await self._call("POST", "getLayerInfo", selection)
+        try:
+            months = [p["key"] for p in info["periods"] if p["type"] == "CALMONTH"]
+            offered = {view["key"] for view in info["views"]}
+        except (KeyError, TypeError):
+            raise MinolProtocolError("Unexpected layer info") from None
+        if not months:
+            return []
+
+        start, end = min(months), max(months)
+        selection |= {
+            "refObject": "NOREF",
+            "timelineStart": start,
+            "timelineStartTxt": f"{start[4:]}.{start[:4]}",
+            "timelineEnd": end,
+            "timelineEndTxt": f"{end[4:]}.{end[:4]}",
+        }
+        result = []
+        for kind, (cons_type, candidates) in VIEWS.items():
+            view = next((key for key in candidates if key in offered), None)
+            if view is None:
+                continue
+            for in_kwh in (True, False) if kind is Kind.HOT_WATER else (kind is Kind.HEATING,):
+                data = await self._call(
+                    "POST",
+                    "readData",
+                    selection | {"consType": cons_type, "dlgKey": view, "valuesInKWH": in_kwh},
+                )
+                parsed = parse_consumption(kind, view, data)
+                if parsed is not None:
+                    result.append(parsed)
+        return result
+
+    async def _call(self, method: str, name: str, body: dict | None = None) -> Any:
+        for attempt in range(2):
+            if not self._logged_in:
+                self._http.session.cookie_jar.clear()
+                await login(self._http, self._email, self._password)
+                self._logged_in = True
+            try:
+                return await self._call_once(method, name, body)
+            except _SessionExpired:
+                self._logged_in = False
+        raise MinolProtocolError("Portal rejected a fresh session")
+
+    async def _call_once(self, method: str, name: str, body: dict | None) -> Any:
+        reply = await self._http.request(
+            method,
+            f"{self._http.portal}{EM_DATA}/{name}",
+            json=body,
+            headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"},
+        )
+        # An expired session yields a redirect or an HTML login page with status 200.
+        if reply.status == 401 or reply.status in REDIRECTS:
+            raise _SessionExpired
+        if reply.status == 200 and reply.content_type == "text/html":
+            raise _SessionExpired
+        if reply.status != 200:
+            raise MinolProtocolError(f"{name} answered HTTP {reply.status}")
+        try:
+            return json.loads(reply.text)
+        except ValueError:
+            raise MinolProtocolError(f"{name} did not return JSON") from None
+
+
+def parse_consumption(kind: Kind, view: str, data: Any) -> Consumption | None:
+    """Parse a readData answer. None if it contains no meters."""
+    try:
+        table, chart = data["table"], data["chart"]
+        if not table:
+            return None
+        rooms: dict[str, dict[str, MonthlyValue]] = {}
+        for point in chart:
+            if point["keyFigure"] == "REF":  # comparison value, not own consumption
+                continue
+            room = point["keyFigure"] if view.endswith("RAUM") else ""
+            month, value = point["categoryInt"], point["value"]
+            status = point.get("valueStatus") or None
+            months = rooms.setdefault(room, {})
+            if (other := months.get(month)) is not None:  # two rooms of the same name
+                if value is None:
+                    value = other.value
+                elif other.value is not None:
+                    value += other.value
+                status = status or other.status
+            months[month] = MonthlyValue(month, value, status)
+        return Consumption(
+            kind=kind,
+            unit=table[0]["unit"],
+            rooms={room: [m[key] for key in sorted(m)] for room, m in rooms.items()},
+            meters=[
+                Meter(
+                    number=row["gerNr"],
+                    room=row["raum"],
+                    # Meters without any value report 0, which is not a real reading.
+                    reading=row["ablesung"] if row["anzValues"] else None,
+                    status=row.get("valueStatus") or None,
+                )
+                for row in table
+            ],
+        )
+    except (AttributeError, KeyError, TypeError):
+        raise MinolProtocolError("Unexpected consumption data") from None
