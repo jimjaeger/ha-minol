@@ -1,77 +1,77 @@
-# Umsetzungsplan 0.4.1: Fehler aus dem Code-Review beheben
+# Implementation plan 0.4.1: fix the findings of the code review
 
-Stand: 7. Dezember 2026. Status: umgesetzt, noch nicht am echten Konto geprüft und installiert. Ausgangspunkt: Commit `77099e7` (Version 0.4.0).
+As of 7 December 2026. Status: implemented, checked on the real account and installed. Starting point: commit `77099e7` (version 0.4.0).
 
-## Kontext
+## Context
 
-Minol-HA liest Monatswerte aus dem Minol-Kundenportal in Home Assistant (HA) ein. Der Aufbau steht in [implementierung.md](implementierung.md). Ein Review fand sechs Fehler, die dieser Plan behebt:
+Minol-HA brings monthly values from the Minol customer portal into Home Assistant (HA). [implementation.md](implementation.md) describes the structure. A review found six defects, which this plan fixes:
 
-| Schritt | Fehler | Folge |
+| Step | Defect | Consequence |
 |---|---|---|
-| 1 | Nach Fehlern meldet sich die Integration ständig neu an | Minol könnte das Konto sperren |
-| 2 | Monate hängen an der in HA eingestellten Zeitzone | Nach einem Wechsel zählt die Historie doppelt |
-| 3 | Teilsummen überschreiben vollständige Monatswerte | Verbrauch in der Historie zu niedrig |
-| 4 | Portaldaten werden nicht auf Typen geprüft | Abstürze außerhalb der Fehlerbehandlung |
-| 5 | Ein Fehler beim Statistik-Import bricht den Abruf ab | Alle Verbrauchssensoren fallen aus |
-| 6 | Der Diagnose-Export enthält beliebige Fehlertexte | Persönliche Daten könnten hineingeraten |
+| 1 | After errors the integration keeps logging in again | Minol might lock the account |
+| 2 | Months depend on the time zone set in HA | After a change the history counts twice |
+| 3 | Partial sums overwrite complete monthly values | Consumption in the history is too low |
+| 4 | Types of the portal data are not checked | Crashes outside the error handling |
+| 5 | An error during the statistics import aborts the fetch | All consumption sensors fail |
+| 6 | The diagnostics download contains arbitrary error messages | Personal data could slip in |
 
-**Unverändert bleiben:** Entitäts-IDs, `unique_id`s, Statistik-IDs, Übersetzungsschlüssel und gespeicherte Konfiguration. Die Vorlagen in [benachrichtigungen.md](benachrichtigungen.md) hängen davon ab.
+**Unchanged:** entity IDs, `unique_id`s, statistic IDs, translation keys and stored configuration. The templates in [notifications.md](notifications.md) depend on them.
 
-**Codebeispiele** zeigen die vorgesehene Lösung. Nur Schritt 6 wurde bereits ausprobiert. Pfade ohne Ordner liegen in `custom_components/minol/`.
+**The code examples** show the intended solution. Only step 6 had been tried out when this plan was written. Paths without a folder are in `custom_components/minol/`.
 
-## Vor dem Start
+## Before starting
 
-Im Repository:
+In the repository:
 
-- [x] Offene Änderungen committen: `README.md`, `docs/implementierung.md`, `docs/benachrichtigungen.md` und dieser Plan
-- [x] Beide Testgruppen ausführen. Erwartet: 21 Portaltests und 34 HA-Tests bestehen
+- [x] Commit pending changes: `README.md`, the documentation and this plan
+- [x] Run both test groups. Expected: 21 portal tests and 34 HA tests pass
 
-Durch den Nutzer:
+By the user:
 
-- [x] **Zeitzone in HA:** deutsche Zeit, vom Nutzer bestätigt. Schritt 2 ist damit ohne Datenbereinigung möglich
-- [ ] **`minol.har` im Projektordner löschen.** Die Datei ist nicht in Git, HAR-Aufzeichnungen können aber Passwörter enthalten. Nicht öffnen oder weitergeben
+- [x] **Time zone in HA:** German time, confirmed by the user. Step 2 is therefore possible without cleaning up data
+- [ ] **Delete `minol.har` in the project folder.** The file is not in Git, but HAR recordings can contain passwords. Do not open or share it
 
-### Tests ausführen
+### Running the tests
 
-Portaltests (PowerShell, im Projektordner):
+Portal tests (PowerShell, in the project folder):
 
 ```powershell
 uv run --frozen pytest -q
 ```
 
-HA-Tests (PowerShell, laufen in WSL):
+HA tests (PowerShell, run in WSL):
 
 ```powershell
 wsl -e bash -lc 'export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv; cd /mnt/c/Source/private/minol-ha && uv run --frozen --group ha pytest -q -p no:cacheprovider'
 ```
 
-`tests/conftest.py` wählt je nach Umgebung `test_portal.py` oder `test_ha.py`.
+`tests/conftest.py` selects `test_portal.py` or `test_ha.py` depending on the environment.
 
-### Vorgehen
+### Procedure
 
-Je Schritt: Test schreiben, Fehlschlag sehen, beheben, beide Testgruppen ausführen, committen. Schritt 4 muss vor Schritt 5 kommen, sonst verdeckt 5 ungültige Daten. Die übrigen sind unabhängig.
+For each step: write the test, see it fail, fix the defect, run both test groups, commit. Step 4 must come before step 5, otherwise 5 hides invalid data. The others are independent.
 
-## Schritt 1: Logins begrenzen
+## Step 1: Limit logins
 
-**Ursache:** Scheitert die Einrichtung, wiederholt HA sie mit wachsendem Abstand, höchstens 10 Minuten. Jeder Versuch baut in `coordinator.py` einen neuen `PortalClient`, der sich neu anmeldet. Lehnt das Portal die frische Sitzung ab, meldet sich `PortalClient._call` sogar ein zweites Mal an.
+**Cause:** If the setup fails, HA repeats it at growing intervals of up to 10 minutes. Each attempt builds a new `PortalClient` in `coordinator.py`, which logs in again. If the portal rejects the fresh session, `PortalClient._call` even logs in a second time.
 
-**Lösung:** Eine Sperre je Konto in `hass.data`. Sie überdauert Setup-Versuche, aber keinen Neustart von HA.
+**Solution:** A lock per account in `hass.data`. It survives setup attempts, but not a restart of HA.
 
-| Fehler, nachdem das Passwort gesendet wurde | Sperre |
+| Error after the password was sent | Lock |
 |---|---|
-| `MinolProtocolError` | 11 Stunden |
-| `MinolConnectionError` | 1 Stunde |
-| `MinolAuthError` | Keine: HA fragt nach dem Passwort und versucht es nicht erneut |
+| `MinolProtocolError` | 11 hours |
+| `MinolConnectionError` | 1 hour |
+| `MinolAuthError` | None: HA asks for the password and does not try again |
 
-11 statt 12 Stunden, damit die Sperre sicher vor dem nächsten regulären Abruf endet.
+11 instead of 12 hours, so that the lock reliably ends before the next regular fetch.
 
-**`portal/auth.py`:** `login` erhält die gelesene Anmeldeseite als Parameter. Die erste Zeile mit `open_login` entfällt dort.
+**`portal/auth.py`:** `login` receives the parsed login page as a parameter. Its first line with `open_login` is removed.
 
 ```python
 async def login(http: PortalHttp, page: LoginPage, email: str, password: str) -> None:
 ```
 
-**`portal/client.py`:** In `__init__` kommt `self.password_sent = False` hinzu.
+**`portal/client.py`:** `__init__` gets `self.password_sent = False`.
 
 ```python
 async def _log_in(self) -> None:
@@ -106,7 +106,7 @@ def login_locks(hass: HomeAssistant) -> dict[str, datetime]:
     return hass.data.setdefault(LOGIN_LOCKS, {})
 ```
 
-`HassKey` stammt aus `homeassistant.util.hass_dict`. In `__init__` kommt `self._account = entry.data[CONF_EMAIL].lower()` hinzu. Der Abruf wird zu:
+`HassKey` comes from `homeassistant.util.hass_dict`. `__init__` gets `self._account = entry.data[CONF_EMAIL].lower()`. The fetch becomes:
 
 ```python
 locks = login_locks(self.hass)
@@ -126,28 +126,28 @@ except MinolError as err:
 locks.pop(self._account, None)
 ```
 
-**`config_flow.py`:** Nach erfolgreichem `tenants()` in `_async_log_in` die Sperre aufheben: `login_locks(self.hass).pop(email.lower(), None)`.
+**`config_flow.py`:** After a successful `tenants()` in `_async_log_in`, remove the lock: `login_locks(self.hass).pop(email.lower(), None)`.
 
 **Tests**
 
-- `test_portal.py`: `test_permanently_rejected_session_stops` erwartet jetzt 1 Login statt 2. `test_expired_session_logs_in_again` bleibt bei 2.
-- `test_ha.py`, neu: `consumption` per `side_effect`-Funktion `client.password_sent = True` setzen und einen Fehler werfen lassen. Der Mock hat dieses Attribut sonst nicht sinnvoll belegt.
+- `test_portal.py`: `test_permanently_rejected_session_stops` now expects 1 login instead of 2. `test_expired_session_logs_in_again` stays at 2.
+- `test_ha.py`, new: let `consumption` set `client.password_sent = True` and raise an error through a `side_effect` function. Otherwise the mock has no meaningful value for this attribute.
 
-| Test | Erwartung |
+| Test | Expectation |
 |---|---|
-| Protokollfehler, dann Reload | `consumption` nur einmal aufgerufen |
-| Danach Uhr 11 Stunden vorstellen (`freezer`), Reload | Wird wieder aufgerufen |
-| Verbindungsfehler, 1 Stunde | Wird wieder aufgerufen |
-| Fehler ohne gesendetes Passwort | Keine Sperre |
-| Erfolgreiche Anmeldung im Dialog | Sperre aufgehoben |
+| Protocol error, then reload | `consumption` called only once |
+| Then move the clock forward 11 hours (`freezer`), reload | Called again |
+| Connection error, 1 hour | Called again |
+| Error without the password having been sent | No lock |
+| Successful login in the dialog | Lock removed |
 
 **Commit:** `Limit logins after errors`
 
-## Schritt 2: Feste Zeitzone für Monate
+## Step 2: Fixed time zone for months
 
-**Ursache:** `_month_start` in `statistics.py` nutzt die Zeitzone von HA. Beim Wechsel von Berlin auf UTC entstanden neben den alten Zeilen neue; die Summe stieg im Versuch von 16,5 auf 33 kWh.
+**Cause:** `_month_start` in `statistics.py` uses HA's time zone. When changing from Berlin to UTC, new rows appeared next to the old ones; in a trial the sum rose from 16.5 to 33 kWh.
 
-**Lösung** in `statistics.py`:
+**Solution** in `statistics.py`:
 
 ```python
 # Not Home Assistant's: changing that would add every month a second time.
@@ -158,30 +158,30 @@ def _month_start(month: str) -> datetime:
     return dt_util.as_utc(datetime(int(month[:4]), int(month[4:]), 1, tzinfo=TIME_ZONE))
 ```
 
-**Bestehende Daten:** Die Installation des Nutzers läuft mit deutscher Zeit, ihre Zeilen bleiben gültig. Bei einer anderen Uhrzeit würde das Update selbst die Monate verdoppeln. Dort müsste man die `minol:`-Statistiken vorher löschen und würde Monate verlieren, die das Portal nicht mehr anbietet.
+**Existing data:** The user's installation runs on German time, so its rows remain valid. With a different time, the update itself would double the months. There, the `minol:` statistics would have to be deleted first, losing months that the portal no longer offers.
 
-**Test** in `test_ha.py`: einrichten, `rows()` merken, Zeitzone auf UTC stellen, aktualisieren, Zeitzone zurück auf Berlin, `rows()` vergleichen. Das Zurückstellen ist nötig, weil `rows()` Ortszeit ausgibt.
+**Test** in `test_ha.py`: set up, remember `rows()`, set the time zone to UTC, refresh, set the time zone back to Berlin, compare `rows()`. Setting it back is necessary because `rows()` returns local time.
 
 **Commit:** `Book months independently of the configured time zone`
 
-## Schritt 3: Teilsummen erkennen
+## Step 3: Detect partial sums
 
-**Ursache:** `Consumption.totals()` summiert nur vorhandene Räume. Fällt später ein Raum aus, überschreibt der Import den vollständigen Wert, im Versuch 11,5 durch 10 kWh. Auch der Vergleich mit dem Normwert stimmt dann nicht.
+**Cause:** `Consumption.totals()` only adds up rooms that have a value. If a room drops out later, the import overwrites the complete value, in a trial 11.5 with 10 kWh. The comparison with the standard value is then wrong as well.
 
-**Regel:** Eine Summe ist eine Teilsumme, wenn ein Raum in diesem Monat keinen Wert hat, in irgendeinem anderen aber schon. Räume ganz ohne Werte zählen nicht.
+**Rule:** A sum is partial if a room has no value in this month but has one in any other month. Rooms without any values do not count.
 
-**`models.py`:** `MonthlyValue` erhält als letztes Feld `partial: bool = False`. In `totals()`:
+**`models.py`:** `MonthlyValue` gets `partial: bool = False` as its last field. In `totals()`:
 
 ```python
 known = [
     {item.month for item in series if item.value is not None}
     for series in self.rooms.values()
 ]
-# je Monat:
+# for each month:
 partial = any(months_with_value and month not in months_with_value for months_with_value in known)
 ```
 
-**`statistics.py`**, Schleife in `_async_import`:
+**`statistics.py`**, loop in `_async_import`:
 
 ```python
 for month in months:
@@ -194,28 +194,28 @@ for month in months:
     values[start] = month.value
 ```
 
-**`sensor.py`:** `ComparisonSensor.native_value` liefert bei `own.partial` den Wert `None`. Die Telegram-Vorlagen lassen den Vergleich dann weg.
+**`sensor.py`:** `ComparisonSensor.native_value` returns `None` if `own.partial` is set. The Telegram templates then leave out the comparison.
 
-**Bewusste Grenzen** (in `implementierung.md` aufnehmen):
+**Deliberate limitations** (add to `implementation.md`):
 
-- Eine Korrektur nach unten kommt erst an, wenn der Monat vollständig ist.
-- Wird ein Zähler dauerhaft entfernt, bleibt der Vergleich „unbekannt“, bis das Portal keine Werte dieses Raums mehr anbietet.
+- A downward correction is not applied until the month is complete.
+- If a meter is removed permanently, the comparison stays "unknown" until the portal no longer offers values of this room.
 
-**Tests** in `test_ha.py`, ausgehend von `HEATING` (April: Bad 10,0 und Küche 1,5):
+**Tests** in `test_ha.py`, based on `HEATING` (April: bathroom 10.0 and kitchen 1.5):
 
-| Neue Aprilwerte (Bad, Küche) | Erwartete Summe im April |
+| New April values (bathroom, kitchen) | Expected sum in April |
 |---|---|
-| 10,0 und fehlt, Küche hat Werte in einem anderen Monat | 11,5 (bleibt) |
-| 12,0 und fehlt, sonst wie oben | 12,0 |
-| 8,0 und 1,0 | 9,0 |
+| 10.0 and missing, kitchen has values in another month | 11.5 (kept) |
+| 12.0 and missing, otherwise as above | 12.0 |
+| 8.0 and 1.0 | 9.0 |
 
-Dazu: Teilsumme im letzten Monat ergibt beim Vergleich `unknown`.
+In addition: a partial sum in the last month makes the comparison `unknown`.
 
 **Commit:** `Keep complete months when a room is missing`
 
-## Schritt 4: Portaldaten prüfen
+## Step 4: Validate portal data
 
-**Ursache:** Die Parser prüfen nur, ob Felder vorhanden sind. Ein Wert `"1,5"` wird übernommen und löst erst in `totals()` einen `TypeError` aus. Auch ungültige Weiterleitungs-URLs lösen `ValueError` statt `MinolError` aus.
+**Cause:** The parsers only check whether fields exist. A value `"1,5"` is accepted and only causes a `TypeError` in `totals()`. Invalid redirect URLs also raise `ValueError` instead of `MinolError`.
 
 **`portal/client.py`:**
 
@@ -240,22 +240,22 @@ def _month(value: Any) -> str:
     return value
 ```
 
-Fehlertexte nennen nie den Wert selbst, er könnte persönlich sein.
+Error messages never contain the value itself, which could be personal.
 
-| Stelle | Feld | Prüfung |
+| Place | Field | Check |
 |---|---|---|
 | `tenants` | `userNumber` | `_text` |
-| `consumption` | `key` der Perioden vom Typ `CALMONTH` | `_month` |
-| `consumption` | `key` der Ansichten | `_text` |
+| `consumption` | `key` of periods of type `CALMONTH` | `_month` |
+| `consumption` | `key` of the views | `_text` |
 | `parse_reference` | `categoryInt`, `value` | `_month`, `_number` |
 | `parse_consumption` | `categoryInt`, `value` | `_month`, `_number` |
 | `parse_consumption` | `keyFigure`, `gerNr`, `unit` | `_text` |
 | `parse_consumption` | `raum` | `_text(row["raum"] or "")` |
 | `parse_consumption` | `ablesung` | `_number` |
 | `parse_consumption` | `bewertung` | `_number(row.get("bewertung")) or None` |
-| `parse_consumption` | `valueStatus` | `_text`, falls nicht leer |
+| `parse_consumption` | `valueStatus` | `_text` unless empty |
 
-**`portal/http.py`:** `same_origin` gibt bei `ValueError` `False` zurück. Neu:
+**`portal/http.py`:** `same_origin` returns `False` on `ValueError`. New:
 
 ```python
 def join_url(base: str, target: str) -> str:
@@ -265,30 +265,30 @@ def join_url(base: str, target: str) -> str:
         raise MinolProtocolError("Invalid URL in login flow") from None
 ```
 
-`join_url` ersetzt `urljoin` in `http.py` (einmal) und `auth.py` (zweimal).
+`join_url` replaces `urljoin` in `http.py` (once) and `auth.py` (twice).
 
 **Tests** in `test_portal.py`:
 
-- `parse_consumption` mit Wert `"1,5"`, `True`, `nan` und Monat `"202613"`, `202601`, `""`: jeweils `MinolProtocolError`
-- `consumption()` mit einer Zahl als Periode: `MinolProtocolError`
-- `test_only_known_hosts` um `https://webservices.minol.com:abc/` und `https://[bad/` erweitern
-- `join_url` mit `https://[bad/`: `MinolProtocolError`
+- `parse_consumption` with the values `"1,5"`, `True`, `nan` and the months `"202613"`, `202601`, `""`: `MinolProtocolError` each time
+- `consumption()` with a number as a period: `MinolProtocolError`
+- Extend `test_only_known_hosts` by `https://webservices.minol.com:abc/` and `https://[bad/`
+- `join_url` with `https://[bad/`: `MinolProtocolError`
 
-**Danach am echten Konto prüfen**, ob die angenommenen Typen stimmen. Das Passwort gibt der Nutzer selbst ein:
+**Then check on the real account** whether the assumed types are right. The user enters the password themselves:
 
 ```powershell
 uv run scripts/portal_check.py
 ```
 
-Meldet es einen Fehler, die passende Prüfung lockern.
+If it reports an error, relax the check in question.
 
 **Commit:** `Validate portal data`
 
-## Schritt 5: Sensoren vom Statistik-Import trennen
+## Step 5: Separate the sensors from the statistics import
 
-**Ursache:** `_async_update_data` ruft `async_import_statistics` ungeschützt auf.
+**Cause:** `_async_update_data` calls `async_import_statistics` without protection.
 
-**Lösung** in `coordinator.py`:
+**Solution** in `coordinator.py`:
 
 ```python
 try:
@@ -297,48 +297,48 @@ except Exception:  # sensors must not depend on the recorder
     _LOGGER.exception("Importing statistics failed, will retry with the next fetch")
 ```
 
-**Test** in `test_ha.py`: `custom_components.minol.coordinator.async_import_statistics` mit `RuntimeError` patchen. Der Eintrag ist `LOADED`, der Heizungssensor zeigt 5,0 und das Protokoll enthält die Meldung.
+**Test** in `test_ha.py`: patch `custom_components.minol.coordinator.async_import_statistics` with `RuntimeError`. The entry is `LOADED`, the heating sensor shows 5.0 and the log contains the message.
 
 **Commit:** `Keep sensors working when the statistics import fails`
 
-## Schritt 6: Diagnose-Export ohne Fehlertexte
+## Step 6: Diagnostics download without error messages
 
-**Ursache:** `diagnostics.py` gibt `entry.reason` aus. Dort steht nach gescheiterter Einrichtung auch der Text unerwarteter Exceptions.
+**Cause:** `diagnostics.py` exports `entry.reason`. After a failed setup it also contains the text of unexpected exceptions.
 
-**Lösung:** Nur den Fehlertyp ausgeben. Dafür muss der Coordinator auch nach gescheiterter Einrichtung erreichbar sein.
+**Solution:** Only export the type of the error. For this, the coordinator must be available even after a failed setup.
 
-1. `__init__.py`: `entry.runtime_data = coordinator` vor `async_config_entry_first_refresh()` setzen
-2. `diagnostics.py`: `"reason": entry.reason` entfernen und `for item in coordinator.data or []` schreiben. `data` ist nach gescheiterter Einrichtung `None`
+1. `__init__.py`: set `entry.runtime_data = coordinator` before `async_config_entry_first_refresh()`
+2. `diagnostics.py`: remove `"reason": entry.reason` and write `for item in coordinator.data or []`. `data` is `None` after a failed setup
 
-Ausprobiert mit Protokoll-, Anmelde- und unerwartetem Fehler: `last_error` nennt jeweils den Typ, der Text fehlt. Von den bestehenden Tests schlägt nur der folgende fehl.
+Tried out with a protocol error, a login error and an unexpected error: `last_error` contains the type each time, the text is absent. Of the existing tests, only the following one fails.
 
-**Test:** `test_diagnostics_after_failed_setup` anpassen und um `ValueError("secret message")` erweitern. `last_error` ist `["UpdateFailed", "MinolProtocolError"]` beziehungsweise `["ValueError"]`, der Fehlertext steht nicht im Export.
+**Test:** Adapt `test_diagnostics_after_failed_setup` and extend it by `ValueError("secret message")`. `last_error` is `["UpdateFailed", "MinolProtocolError"]` or `["ValueError"]` respectively, and the error message is not in the download.
 
 **Commit:** `Remove error messages from diagnostics`
 
-## Abschluss
+## Completion
 
-- [x] Version 0.4.1 in `manifest.json` und `pyproject.toml`; danach `uv lock`
-- [x] Beide Testgruppen bestehen
-- [x] `implementierung.md` anpassen: Version, Testzahlen, Login-Sperre, Zeitzone, Teilsummen, Diagnose
+- [x] Version 0.4.1 in `manifest.json` and `pyproject.toml`; then `uv lock`
+- [x] Both test groups pass
+- [x] Adapt `implementation.md`: version, number of tests, login lock, time zone, partial sums, diagnostics
 - [x] Commit `Release 0.4.1`
 
-Durch den Nutzer:
+By the user:
 
-- [ ] Monatssummen im Energie-Dashboard notieren und ein HA-Backup anlegen
-- [ ] `custom_components/minol` nach `/config/custom_components/minol` kopieren und HA neu starten
-- [ ] Prüfen: Sensoren haben Werte, Monatssummen stimmen, keine `minol`-Fehler im Protokoll
+- [ ] Note the monthly sums in the energy dashboard and create an HA backup
+- [x] Copy `custom_components/minol` to `/config/custom_components/minol` and restart HA
+- [x] Check: sensors have values and the monthly sums are right
 
-**Rückweg:** Ordner aus `77099e7` einspielen. Geänderte Statistiken stellt nur das Backup wieder her.
+**Way back:** Install the folder from `77099e7`. Only the backup restores changed statistics.
 
-## Später
+## Later
 
-Diese Punkte gehören nicht zu 0.4.1 und brauchen vor der Umsetzung einen eigenen Plan.
+These topics are not part of 0.4.1 and need a plan of their own before implementation.
 
-| Thema | Problem | Richtung |
+| Topic | Problem | Direction |
 |---|---|---|
-| CI | Tests laufen nur von Hand | GitHub Actions mit beiden Testgruppen, ruff, hassfest und HACS-Prüfung |
-| Veröffentlichung | Keine Lizenz; im Manifest fehlen `documentation`, `issue_tracker` und `codeowners` | Nutzer muss Lizenz und GitHub-Adresse festlegen |
-| Verstreute Zuordnungen | Eine neue Verbrauchsart betrifft Tabellen in `models.py`, `portal/client.py`, `statistics.py` und `sensor.py` | Eine Tabelle fürs Portal, eine für HA |
-| Portalcodes im Modell | `models.py` soll quellenunabhängig sein, enthält aber `KWH`, `M3` und `E/F/B` | In `portal/` übersetzen |
-| Ähnliche Raumnamen | „Bad 1“ und „Bad-1“ teilen sich eine Statistik-ID | Nur kollidierende IDs ergänzen |
+| CI | Tests only run by hand | GitHub Actions with both test groups, ruff, hassfest and the HACS check |
+| Publishing | No license; the manifest lacks `documentation`, `issue_tracker` and `codeowners` | The user must decide on the license and GitHub address |
+| Scattered mappings | A new kind of consumption affects tables in `models.py`, `portal/client.py`, `statistics.py` and `sensor.py` | One table for the portal, one for HA |
+| Portal codes in the model | `models.py` is meant to be independent of the source, but contains `KWH`, `M3` and `E/F/B` | Translate them in `portal/` |
+| Similar room names | "Bad 1" and "Bad-1" share a statistic ID | Only extend colliding IDs |

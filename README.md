@@ -1,88 +1,88 @@
-<img src="custom_components/minol/brand/icon.png" alt="Zähler mit Tropfen" width="96" align="right">
+<img src="custom_components/minol/brand/icon.png" alt="Meter with a drop" width="96" align="right">
 
-# Minol für Home Assistant
+# Minol for Home Assistant
 
-Holt deinen monatlichen Verbrauch von Heizung, Warm- und Kaltwasser aus dem [Minol-Kundenportal](https://webservices.minol.com) nach Home Assistant.
+Brings your monthly heating, hot water and cold water consumption from the [Minol customer portal](https://webservices.minol.com) to Home Assistant.
 
-Dies ist ein privates Projekt ohne Verbindung zu Minol.
+This is a private project and not affiliated with Minol.
 
-## Was du bekommst
+## What you get
 
-- **Energie-Dashboard:** alle Monate, die Minol anbietet, auch rückwirkend
-- **Verbrauch im letzten Monat:** für die Wohnung und je Raum
-- **Historie je Raum:** für eigene Diagramme
-- **Vergleich:** wie viel Prozent du über oder unter Minols Vergleichswert liegst
-- **Zählerstände und Bewertungsfaktoren:** zum Prüfen der Abrechnung
-- **Datenqualität:** zeigt, wenn Minol Werte nur berechnet statt gemessen hat
-- **Benachrichtigungen:** [Vorlagen für Telegram](docs/benachrichtigungen.md)
+- **Energy dashboard:** all months Minol offers, including past ones
+- **Consumption last month:** for the flat and per room
+- **History per room:** for your own charts
+- **Comparison:** how many percent you are above or below Minol's comparison value
+- **Meter readings and evaluation factors:** for checking your bill
+- **Data quality:** shows when Minol calculated values instead of measuring them
+- **Notifications:** [templates for Telegram](docs/notifications.md)
 
-Minol liefert **nur Monatswerte**. Tageswerte oder eine Leckage-Warnung sind damit nicht möglich.
+Minol provides **monthly values only**. Daily values or leak warnings are not possible with them.
 
-## Voraussetzungen
+## Requirements
 
-- Home Assistant ab 2026.10
-- Ein Konto im Minol-Kundenportal, in dem du deine Verbrauchswerte siehst
+- Home Assistant 2026.10 or later
+- An account for the Minol customer portal that shows your consumption
 
 ## Installation
 
-1. Den Ordner `custom_components/minol` nach `/config/custom_components/minol` in Home Assistant kopieren.
-2. Home Assistant neu starten.
-3. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Minol**.
-4. E-Mail und Passwort des Minol-Kundenportals eingeben.
+1. Copy the folder `custom_components/minol` to `/config/custom_components/minol` in Home Assistant.
+2. Restart Home Assistant.
+3. Settings → Devices & services → Add integration → **Minol**.
+4. Enter the e-mail address and password of your Minol customer portal account.
 
-Danach fragt Home Assistant nach Räumen für die Geräte. Das ist freiwillig.
+Home Assistant then asks for the areas of the devices. This is optional.
 
-**Aktualisieren:** Ordner ersetzen und Home Assistant neu starten. Eine neue Einrichtung ist nicht nötig.
+**Updating:** Replace the folder and restart Home Assistant. There is no need to set it up again.
 
-## Energie-Dashboard
+## Energy dashboard
 
-Unter Einstellungen → Dashboards → Energie hinzufügen:
+Add these under Settings → Dashboards → Energy:
 
-| Bereich | Auswahl („Minol …“) |
+| Section | Choose ("Minol …") |
 |---|---|
-| Wasser | Kaltwasser, Warmwasser |
-| Gas | Heizung, Warmwasser Energie |
+| Water | Cold water, Hot water |
+| Gas | Heating, Hot water energy |
 
-- **Jahresansicht verwenden:** Jeder Monat ist auf den 1. gebucht, deshalb bleiben Tages- und Monatsansicht fast leer.
-- **Keine einzelnen Räume hinzufügen:** Sie stecken schon in der Summe und würden doppelt zählen.
+- **Use the year view:** Each month is booked on the 1st, so the day and month views stay almost empty.
+- **Do not add single rooms:** They are already part of the total and would count twice.
 
-## Diagramm je Raum
+## Chart per room
 
-Dashboard bearbeiten → Karte hinzufügen → Manuell:
+Edit dashboard → Add card → Manual:
 
 ```yaml
 type: statistics-graph
-title: Heizung je Raum
+title: Heating per room
 chart_type: bar-stack
 period: month
 days_to_show: 365
 stat_types: [change]
 entities:
-  - entity: minol:NUTZERNUMMER_heating_energy_bad
-    name: Bad
-  - entity: minol:NUTZERNUMMER_heating_energy_wohnzimmer
-    name: Wohnzimmer
+  - entity: minol:USER_NUMBER_heating_energy_bad
+    name: Bathroom
+  - entity: minol:USER_NUMBER_heating_energy_wohnzimmer
+    name: Living room
 ```
 
-Deine Statistiken findest du unter Entwicklerwerkzeuge → Statistik. Sie beginnen mit `minol:`.
+The IDs end with the room names used by Minol. You can find your statistics under Developer tools → Statistics. They start with `minol:`.
 
-## Wenn etwas nicht klappt
+## Troubleshooting
 
-| Problem | Lösung |
+| Problem | Solution |
 |---|---|
-| Anmeldung abgelehnt | Erst im Browser prüfen, bevor du es erneut versuchst, damit Minol dein Konto nicht sperrt |
-| „Werte vorläufig“ | Minol hat Werte ersetzt oder nicht vollständig empfangen. Korrekturen werden automatisch übernommen |
-| Keine neuen Werte | Sensor „Letzter Abruf“ ansehen. Ist er aktuell, hat Minol noch nichts Neues |
-| „Paused until …“ | Nach einem Fehler wartet die Integration bis zu 11 Stunden, damit Minol dein Konto nicht sperrt. Ein Neustart von Home Assistant hebt die Pause auf |
-| Anderer Fehler | Einstellungen → System → Protokolle nach `minol` durchsuchen. Bei der Integration gibt es außerdem einen Diagnose-Download ohne persönliche Daten |
+| Login rejected | Check the login in a browser before you try again, so that Minol does not lock your account |
+| Values are "provisional" | Minol replaced values or did not receive all of them. Corrections are applied automatically |
+| No new values | Look at the sensor "Last fetch". If it is recent, Minol has nothing new yet |
+| "Paused until …" | After an error the integration waits up to 11 hours, so that Minol does not lock your account. Restarting Home Assistant ends the pause |
+| Any other error | Search for `minol` under Settings → System → Logs. The integration also offers a diagnostics download without personal data |
 
-Dein Passwort speichert Home Assistant unverschlüsselt in seiner Konfiguration, also auch in Backups.
+Home Assistant stores your password unencrypted in its configuration, and therefore also in backups.
 
-## Weitere Dokumentation
+## More documentation
 
-- [Benachrichtigungen per Telegram](docs/benachrichtigungen.md)
-- [Implementierung](docs/implementierung.md): Aufbau, Portal-Schnittstelle, Entwicklung und Tests
-- [Analyse bestehender Projekte](docs/analyse-bestehende-projekte.md)
-- [Plan für Version 0.2](docs/plan-0.2.md) (abgeschlossen)
+- [Notifications via Telegram](docs/notifications.md)
+- [Implementation](docs/implementation.md): structure, portal interface, development and tests
+- [Analysis of existing projects](docs/existing-projects.md)
+- Completed plans: [version 0.2](docs/plan-0.2.md), [version 0.4.1](docs/plan-0.4.1.md)
 
-Die Portal-Anmeldung entstand mit Hilfe der MIT-lizenzierten Projekte [ha-minol-verbrauchsanzeige](https://github.com/andyblenk/ha-minol-verbrauchsanzeige) und [minol](https://github.com/BastiOfBerlin/minol).
+The portal login was worked out with the help of the MIT-licensed projects [ha-minol-verbrauchsanzeige](https://github.com/andyblenk/ha-minol-verbrauchsanzeige) and [minol](https://github.com/BastiOfBerlin/minol).

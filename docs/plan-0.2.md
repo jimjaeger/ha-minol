@@ -1,107 +1,107 @@
-# Plan für Version 0.2
+# Plan for version 0.2
 
-Stand: 7. Dezember 2026. Status: umgesetzt und installiert. Nur der Diagnose-Export ist am echten System noch nicht ausprobiert.
+As of 7 December 2026. Status: implemented and installed. Only the diagnostics download has not been tried on the real system yet.
 
-## Ziel
+## Goal
 
-| Nr. | Feature | Ergebnis in Home Assistant |
+| No. | Feature | Result in Home Assistant |
 |---|---|---|
-| 1 | Vergleichswert | 3 Sensoren: Abweichung in % für Heizung, Warmwasser und Kaltwasser |
-| 2 | Aktualität | 2 Diagnosesensoren: Berichtsmonat und letzter Abruf |
-| 3 | Diagnose-Export | Download unter „Geräte & Dienste“, ohne persönliche Daten |
+| 1 | Comparison value | 3 sensors: deviation in % for heating, hot water and cold water |
+| 2 | Freshness | 2 diagnostic sensors: report month and last fetch |
+| 3 | Diagnostics download | Download under "Devices & services", without personal data |
 
-Bestehende Sensoren, Statistiken und das Energie-Dashboard bleiben unverändert.
+Existing sensors, statistics and the energy dashboard remain unchanged.
 
-## Reihenfolge
+## Order
 
-1. **Stand 0.1 committen**, damit es einen Rückweg gibt.
-2. **Aktualität** umsetzen. Der Diagnose-Export nutzt den Zeitpunkt des letzten Abrufs.
-3. **Diagnose-Export** umsetzen. Er hilft, falls Schritt 4 Probleme macht.
-4. **Vergleichswert** umsetzen und per Prüfskript am echten Konto testen.
-5. **Abschluss:** Version auf 0.2.0, alle Tests, Doku, Installation.
+1. **Commit version 0.1**, so that there is a way back.
+2. Implement **freshness**. The diagnostics download uses the time of the last fetch.
+3. Implement the **diagnostics download**. It helps if step 4 causes problems.
+4. Implement the **comparison value** and test it on the real account with the check script.
+5. **Completion:** version 0.2.0, all tests, documentation, installation.
 
-## 1. Vergleichswert
+## 1. Comparison value
 
-**Anzeige:** z. B. „Heizung gegenüber Normwert: −20 %“. Negativ heißt weniger verbraucht. Gerechnet wird mit dem letzten Monat:
+**Display:** e.g. "Heating compared to standard: −20 %". Negative means less consumption. The calculation uses the last month:
 
-`(eigener Verbrauch / Vergleichswert − 1) × 100`
+`(own consumption / comparison value − 1) × 100`
 
-**Der Vergleich ist nicht überall derselbe**, deshalb unterscheiden sich die Namen:
+**The comparison is not the same everywhere**, so the names differ:
 
-| Verbrauchsart | Anfrage (`refObject`, Ansicht) | Vergleich mit | Sensorname |
+| Kind | Request (`refObject`, view) | Compared with | Sensor name |
 |---|---|---|---|
-| Heizung | `DIN_AVG`, `100EH` | Normwert | Heizung gegenüber Normwert |
-| Warmwasser (kWh) | `DIN_AVG`, `200` | Normwert | Warmwasser gegenüber Normwert |
-| Kaltwasser | `UPPER_LEVEL`, `300` | Durchschnitt, vermutlich des Gebäudes | Kaltwasser gegenüber Durchschnitt |
+| Heating | `DIN_AVG`, `100EH` | Standard value | Heating compared to standard |
+| Hot water (kWh) | `DIN_AVG`, `200` | Standard value | Hot water compared to standard |
+| Cold water | `UPPER_LEVEL`, `300` | Average, presumably of the building | Cold water compared to average |
 
-Der Normwert der Heizung folgt in unserer Aufzeichnung einer festen Verteilung über das Jahr (November 12 %, Oktober 8 %, Juni bis August je 1,3 %). Das tatsächliche Wetter geht also offenbar nicht ein: In einem kalten Monat liegt man leichter darüber.
+In our recording, the standard value for heating follows a fixed distribution over the year (November 12 %, October 8 %, June to August 1.3 % each). The actual weather apparently plays no part: in a cold month it is easier to be above it.
 
-**Umsetzung**
+**Implementation**
 
-- `portal/client.py`: je Verbrauchsart ein weiterer `readData`-Aufruf mit der Ansicht ohne Räume. Bisher wird `NOREF` abgefragt und `REF` verworfen.
-- `models.py`: Vergleichswerte je Monat in `Consumption`.
-- `sensor.py`: drei Sensoren mit den Attributen `month`, `reference` (Vergleichswert) und `provisional`.
+- `portal/client.py`: one more `readData` call per kind, using the view without rooms. So far, `NOREF` is requested and `REF` is discarded.
+- `models.py`: comparison values per month in `Consumption`.
+- `sensor.py`: three sensors with the attributes `month`, `reference` (comparison value) and `provisional`.
 
-**Sonderfälle**
+**Special cases**
 
-- Vergleich oder eigener Wert fehlt, oder der Vergleich ist 0: Sensor zeigt „unbekannt“.
-- Die Ansicht wird nicht angeboten: kein Sensor.
-- Unerwartete Antwort auf die Vergleichsanfrage: Verbrauchswerte trotzdem aktualisieren und das Problem protokollieren.
+- The comparison value or own value is missing, or the comparison value is 0: the sensor shows "unknown".
+- The view is not offered: no sensor.
+- Unexpected answer to the comparison request: update the consumption values anyway and log the problem.
 
-**Fertig, wenn** die Vergleichswerte im Prüfskript mit dem Portal übereinstimmen.
+**Done when** the comparison values in the check script match the portal.
 
-## 2. Aktualität
+## 2. Freshness
 
-| Sensor | Wert | Beispiel |
+| Sensor | Value | Example |
 |---|---|---|
-| Berichtsmonat | Neuester Monat, für den mindestens ein Wert vorliegt | `2026-11` |
-| Letzter Abruf | Zeitpunkt des letzten erfolgreichen Abrufs | vor 3 Stunden |
+| Report month | Latest month with at least one value | `2026-11` |
+| Last fetch | Time of the last successful fetch | 3 hours ago |
 
-**Umsetzung:** Der Zeitpunkt wird in `coordinator.py` gespeichert, die Sensoren kommen in `sensor.py`. „Letzter Abruf“ bleibt auch dann sichtbar, wenn ein Abruf scheitert, denn gerade dann wird er gebraucht.
+**Implementation:** The time is stored in `coordinator.py`, the sensors go into `sensor.py`. "Last fetch" stays visible even if a fetch fails, because that is when it is needed.
 
-**Mögliche Automation** (Entitäts-ID und Benachrichtigungsdienst anpassen):
+**Possible automation** (adapt entity ID and notification service):
 
 ```yaml
 triggers:
   - trigger: state
-    entity_id: sensor.minol_berichtsmonat
+    entity_id: sensor.minol_report_month
     not_from: ["unknown", "unavailable"]
     not_to: ["unknown", "unavailable"]
 actions:
   - action: notify.notify
     data:
-      message: "Neue Minol-Werte für {{ trigger.to_state.state }}"
+      message: "New Minol values for {{ trigger.to_state.state }}"
 ```
 
-Ersetzt Minol später einen Ersatzwert durch einen gemessenen, ändert sich der Berichtsmonat nicht, und es kommt keine Nachricht.
+If Minol later replaces a substitute with a measured value, the report month does not change and no message is sent.
 
-**Fertig, wenn** ein neuer Monat den Berichtsmonat ändert und ein gescheiterter Abruf den Zeitpunkt nicht verändert.
+**Done when** a new month changes the report month and a failed fetch does not change the time.
 
-## 3. Diagnose-Export
+## 3. Diagnostics download
 
-Neue Datei `diagnostics.py`. Exportiert wird nur, was ausdrücklich aufgeführt ist. Neue Felder können so nicht versehentlich mit hinausgehen.
+New file `diagnostics.py`. Only what is explicitly listed is exported, so new fields cannot slip out by accident.
 
-| Enthalten | Nicht enthalten |
+| Included | Not included |
 |---|---|
-| Zeitpunkt des letzten Abrufs, letzter Fehler | E-Mail, Passwort, Cookies |
-| Im Portal angebotene Ansichten und Monate | Nutzernummer, Adresse, Name der Einrichtung |
-| Je Verbrauchsart: Einheit, Anzahl Räume und Zähler | Raumnamen, Zählernummern |
-| Je Monat: Wert vorhanden ja/nein, Statuskennzeichen | Verbrauchswerte, Zählerstände |
+| Time of the last fetch, last error | E-mail, password, cookies |
+| Views and months offered by the portal | User number, address, name of the entry |
+| Per kind: unit, number of rooms and meters | Room names, meter numbers |
+| Per month: value present yes/no, status flag | Consumption values, meter readings |
 
-Der Export muss auch funktionieren, wenn die Einrichtung gescheitert ist.
+The download must also work if the setup failed.
 
-**Fertig, wenn** ein Test belegt, dass keine der ausgeschlossenen Angaben im Export vorkommt.
+**Done when** a test proves that none of the excluded data appears in the download.
 
 ## Tests
 
-- **Portal:** Vergleichswerte lesen, fehlende Ansicht, unerwartete Antwort
-- **Home Assistant:** Berechnung, fehlender Vergleich und Vergleich 0, neuer Monat, gescheiterter Abruf, Export mit und ohne geladene Integration
-- **Bestehende 35 Tests** müssen weiter bestehen
+- **Portal:** read comparison values, missing view, unexpected answer
+- **Home Assistant:** calculation, missing comparison value and comparison value 0, new month, failed fetch, download with and without the integration loaded
+- **The existing 35 tests** must still pass
 
 ## Installation
 
-Ordner `custom_components/minol` ersetzen und Home Assistant neu starten. Eine neue Einrichtung ist nicht nötig.
+Replace the folder `custom_components/minol` and restart Home Assistant. There is no need to set it up again.
 
-## Nicht in 0.2
+## Not in 0.2
 
-HACS-Veröffentlichung, Kosten und Monatswerte je Zähler.
+Publishing via HACS, costs, and monthly values per meter.

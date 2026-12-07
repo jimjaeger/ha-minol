@@ -1,4 +1,4 @@
-# HAR-Aufzeichnungen enthalten Passwörter und persönliche Daten
+# HAR recordings contain passwords and personal data
 *.har
 .env*
 .venv/

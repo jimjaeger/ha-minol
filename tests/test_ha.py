@@ -38,8 +38,8 @@ def heating(bath, kitchen):
     return Consumption(
         Kind.HEATING,
         "KWH",
-        {"Bad": [MonthlyValue(*m) for m in bath], "Küche": [MonthlyValue(*m) for m in kitchen]},
-        [Meter("H1", "Bad", 12.0, None)],
+        {"Bathroom": [MonthlyValue(*m) for m in bath], "Kitchen": [MonthlyValue(*m) for m in kitchen]},
+        [Meter("H1", "Bathroom", 12.0, None)],
     )
 
 
@@ -47,16 +47,16 @@ HEATING = heating(
     [("202604", 10.0, None), ("202605", None, "F"), ("202606", 5.0, "E")],
     [("202604", 1.5, None), ("202605", None, "F"), ("202606", 0, None)],
 )
-WATER_METERS = [Meter("W0", "Küche", None, "F"), Meter("W1", "Küche", 6.2, None)]
+WATER_METERS = [Meter("W0", "Kitchen", None, "F"), Meter("W1", "Kitchen", 6.2, None)]
 HOT_KWH = Consumption(
-    Kind.HOT_WATER, "KWH", {"Küche": [MonthlyValue("202606", 50.0, None)]}, WATER_METERS
+    Kind.HOT_WATER, "KWH", {"Kitchen": [MonthlyValue("202606", 50.0, None)]}, WATER_METERS
 )
-HOT_M3 = replace(HOT_KWH, unit="M3", rooms={"Küche": [MonthlyValue("202606", 0.8, None)]})
+HOT_M3 = replace(HOT_KWH, unit="M3", rooms={"Kitchen": [MonthlyValue("202606", 0.8, None)]})
 
 
 @pytest.fixture(autouse=True)
 async def prepare(recorder_mock, enable_custom_integrations, hass):
-    hass.config.language = "de"
+    hass.config.language = "en"
     await hass.config.async_set_time_zone("Europe/Berlin")
 
 
@@ -64,7 +64,7 @@ async def prepare(recorder_mock, enable_custom_integrations, hass):
 def client():
     with patch("custom_components.minol.coordinator.PortalClient") as cls:
         mock = cls.return_value
-        mock.tenants = AsyncMock(return_value=[Tenant(NUMBER, "Weg 1")])
+        mock.tenants = AsyncMock(return_value=[Tenant(NUMBER, "Street 1")])
         mock.consumption = AsyncMock(return_value=[HEATING, HOT_KWH, HOT_M3])
         mock.views, mock.months = ["100EH"], ["202606"]
         yield mock
@@ -73,7 +73,7 @@ def client():
 async def set_up(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Minol Weg 1",
+        title="Minol Street 1",
         unique_id=NUMBER,
         data={**LOGIN, "user_number": NUMBER},
     )
@@ -130,32 +130,32 @@ async def test_sensors(hass, client, caplog):
 
     total = state(hass, f"{NUMBER}_heating_energy")
     assert float(total.state) == 5.0
-    assert total.name == "Minol Heizung letzter Monat"
+    assert total.name == "Minol Heating last month"
     assert total.attributes["month"] == "2026-06"
     assert total.attributes["provisional"] is True
     assert total.attributes["status"] == "substitute"
     assert "state_class" not in total.attributes
 
-    kitchen = state(hass, f"{NUMBER}_heating_energy_Küche")
+    kitchen = state(hass, f"{NUMBER}_heating_energy_Kitchen")
     assert float(kitchen.state) == 0
-    assert kitchen.name == "Minol Heizung Küche letzter Monat"
+    assert kitchen.name == "Minol Heating Kitchen last month"
     assert kitchen.attributes["provisional"] is False
     assert kitchen.attributes["status"] == "complete"
 
-    bath = state(hass, f"{NUMBER}_heating_energy_Bad")
-    assert bath.name == "Heizkostenverteiler Bad Verbrauch letzter Monat"
-    assert device_name(hass, bath) == "Heizkostenverteiler Bad"
+    bath = state(hass, f"{NUMBER}_heating_energy_Bathroom")
+    assert bath.name == "Heat cost allocator Bathroom Consumption last month"
+    assert device_name(hass, bath) == "Heat cost allocator Bathroom"
     assert device_name(hass, kitchen) == device_name(hass, total) == "Minol"  # no meter
 
-    energy = state(hass, f"{NUMBER}_hot_water_energy_Küche")
-    volume = state(hass, f"{NUMBER}_hot_water_volume_Küche")
-    assert energy.name == "Warmwasserzähler Küche Energie letzter Monat"
-    assert volume.name == "Warmwasserzähler Küche Verbrauch letzter Monat"
-    assert device_name(hass, energy) == device_name(hass, volume) == "Warmwasserzähler Küche"
+    energy = state(hass, f"{NUMBER}_hot_water_energy_Kitchen")
+    volume = state(hass, f"{NUMBER}_hot_water_volume_Kitchen")
+    assert energy.name == "Hot water meter Kitchen Energy last month"
+    assert volume.name == "Hot water meter Kitchen Consumption last month"
+    assert device_name(hass, energy) == device_name(hass, volume) == "Hot water meter Kitchen"
 
     reading = state(hass, f"{NUMBER}_meter_W1")
     assert reading.state == "6.2"
-    assert reading.name == "Warmwasserzähler Küche Zählerstand"
+    assert reading.name == "Hot water meter Kitchen Reading"
     assert reading.attributes["unit_of_measurement"] == "m³"
     assert "unit_of_measurement" not in state(hass, f"{NUMBER}_meter_H1").attributes
 
@@ -181,12 +181,12 @@ async def test_missing_latest_month_is_unknown(hass, client):
         heating([("202606", 1.0, None), ("202607", None, "F")], [("202606", 1.0, None)])
     ]
     await set_up(hass)
-    assert state(hass, f"{NUMBER}_heating_energy_Bad").state == "unknown"
+    assert state(hass, f"{NUMBER}_heating_energy_Bathroom").state == "unknown"
 
 
 async def test_replaced_meter_is_added_later(hass, client):
     entry = await set_up(hass)
-    client.consumption.return_value = [replace(HEATING, meters=[Meter("H2", "Bad", 1.0, None)])]
+    client.consumption.return_value = [replace(HEATING, meters=[Meter("H2", "Bathroom", 1.0, None)])]
     await refresh(hass, entry)
     assert state(hass, f"{NUMBER}_meter_H2").state == "1.0"
     assert state(hass, f"{NUMBER}_meter_H1").state == "unknown"
@@ -268,20 +268,20 @@ async def start(hass):
 async def test_flow_one_flat(hass, client):
     result = await start(hass)
     assert result["type"] == "create_entry"
-    assert result["title"] == "Minol Weg 1"
+    assert result["title"] == "Minol Street 1"
     assert result["data"] == {**LOGIN, "user_number": NUMBER}
     await hass.async_block_till_done()
     assert (await start(hass))["reason"] == "already_configured"
 
 
 async def test_flow_several_flats(hass, client):
-    client.tenants.return_value = [Tenant(NUMBER, "Weg 1"), Tenant("000000000002", "Weg 2")]
+    client.tenants.return_value = [Tenant(NUMBER, "Street 1"), Tenant("000000000002", "Street 2")]
     result = await start(hass)
     assert result["step_id"] == "flat"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"user_number": "000000000002"}
     )
-    assert result["title"] == "Minol Weg 2"
+    assert result["title"] == "Minol Street 2"
     await hass.async_block_till_done()
 
 
@@ -316,7 +316,7 @@ async def test_comparison(hass, client):
     client.consumption.return_value = [replace(HEATING, reference={"202604": 1.0, "202606": 20.0})]
     await set_up(hass)
     assert float(comparison(hass).state) == -75.0
-    assert comparison(hass).name == "Minol Heizung gegenüber Normwert"
+    assert comparison(hass).name == "Minol Heating compared to standard"
     assert comparison(hass).attributes["unit_of_measurement"] == "%"
     assert comparison(hass).attributes["month"] == "2026-06"
     assert comparison(hass).attributes["reference"] == 20.0
@@ -351,10 +351,10 @@ async def test_comparison_not_offered_then_lost(hass, client):
 async def test_report_month(hass, client):
     entry = await set_up(hass)
     assert state(hass, f"{NUMBER}_report_month").state == "2026-06"
-    assert state(hass, f"{NUMBER}_report_month").entity_id == "sensor.minol_berichtsmonat"
+    assert state(hass, f"{NUMBER}_report_month").entity_id == "sensor.minol_report_month"
 
     def water(*month):
-        return replace(HOT_M3, rooms={"Küche": [MonthlyValue(*month)]})
+        return replace(HOT_M3, rooms={"Kitchen": [MonthlyValue(*month)]})
 
     client.consumption.return_value = [HEATING, water("202607", None, "F")]
     await refresh(hass, entry)
@@ -384,7 +384,7 @@ async def test_diagnostics(hass, client):
     client.consumption.return_value = [
         replace(
             heating([("202606", 4711.5, "E")], [("202606", 1.0, "F")]),
-            meters=[Meter("SERIAL", "Bad", 8123.25, None)],
+            meters=[Meter("SERIAL", "Bathroom", 8123.25, None)],
             reference={"202606": 9876.5},
         )
     ]
@@ -403,7 +403,7 @@ async def test_diagnostics(hass, client):
     }
     text = json.dumps(result, ensure_ascii=False)
     personal = [
-        *LOGIN.values(), NUMBER, "Weg 1", "Bad", "Küche", "SERIAL",
+        *LOGIN.values(), NUMBER, "Street 1", "Bathroom", "Kitchen", "SERIAL",
         "4711", "4712", "8123", "9876", "secret message",
     ]  # fmt: skip
     assert [value for value in personal if value in text] == []
@@ -460,42 +460,42 @@ async def test_upgrade_moves_room_sensor_and_keeps_its_id(hass, client):
     with patch("custom_components.minol.sensor.room_meter", return_value=None):
         client.consumption.return_value = [HEATING]
         entry = await set_up(hass)
-    before = state(hass, f"{NUMBER}_heating_energy_Bad")
-    assert before.entity_id == "sensor.minol_heizung_bad_letzter_monat"
+    before = state(hass, f"{NUMBER}_heating_energy_Bathroom")
+    assert before.entity_id == "sensor.minol_heating_bathroom_last_month"
     assert device_name(hass, before) == "Minol"
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    after = state(hass, f"{NUMBER}_heating_energy_Bad")
+    after = state(hass, f"{NUMBER}_heating_energy_Bathroom")
     assert after.entity_id == before.entity_id
-    assert device_name(hass, after) == "Heizkostenverteiler Bad"
+    assert device_name(hass, after) == "Heat cost allocator Bathroom"
 
 
 async def test_room_with_several_meters_stays_with_the_flat(hass, client):
-    meters = [Meter("H1", "Bad", 1.0, None), Meter("H2", "Bad", 2.0, None)]
+    meters = [Meter("H1", "Bathroom", 1.0, None), Meter("H2", "Bathroom", 2.0, None)]
     client.consumption.return_value = [replace(HEATING, meters=meters)]
     await set_up(hass)
-    bath = state(hass, f"{NUMBER}_heating_energy_Bad")
+    bath = state(hass, f"{NUMBER}_heating_energy_Bathroom")
     assert device_name(hass, bath) == "Minol"
-    assert bath.name == "Minol Heizung Bad letzter Monat"
+    assert bath.name == "Minol Heating Bathroom last month"
 
 
 async def test_single_room_without_meter_is_not_repeated(hass, client):
     client.consumption.return_value = [replace(HOT_M3, meters=[])]
     await set_up(hass)
     assert state(hass, f"{NUMBER}_hot_water_volume") is not None
-    assert state(hass, f"{NUMBER}_hot_water_volume_Küche") is None
+    assert state(hass, f"{NUMBER}_hot_water_volume_Kitchen") is None
 
 
 async def test_factor(hass, client):
-    meters = [Meter("H1", "Bad", 12.0, None, 2.228), Meter("H2", "Küche", 1.0, None)]
-    water = [Meter("W1", "Küche", 6.2, None, 1.0)]
+    meters = [Meter("H1", "Bathroom", 12.0, None, 2.228), Meter("H2", "Kitchen", 1.0, None)]
+    water = [Meter("W1", "Kitchen", 6.2, None, 1.0)]
     client.consumption.return_value = [replace(HEATING, meters=meters), replace(HOT_M3, meters=water)]
     await set_up(hass)
     factor = state(hass, f"{NUMBER}_meter_H1_factor")
     assert factor.state == "2.228"
-    assert factor.name == "Heizkostenverteiler Bad Bewertungsfaktor"
-    assert device_name(hass, factor) == "Heizkostenverteiler Bad"
+    assert factor.name == "Heat cost allocator Bathroom Evaluation factor"
+    assert device_name(hass, factor) == "Heat cost allocator Bathroom"
     assert er.async_get(hass).async_get(factor.entity_id).entity_category == "diagnostic"
     assert state(hass, f"{NUMBER}_meter_H2_factor") is None
     assert state(hass, f"{NUMBER}_meter_W1_factor") is None
@@ -503,12 +503,12 @@ async def test_factor(hass, client):
 
 async def test_statistics_per_room(hass, client):
     entry = await set_up(hass)
-    assert await rows(hass, f"{HEATING_ID}_bad") == [
+    assert await rows(hass, f"{HEATING_ID}_bathroom") == [
         ("2026-04-01T00", 10.0, 10.0),
         ("2026-06-01T00", 5.0, 15.0),
     ]
     # Zero is a value, a missing month is not.
-    assert await rows(hass, f"{HEATING_ID}_kuche") == [
+    assert await rows(hass, f"{HEATING_ID}_kitchen") == [
         ("2026-04-01T00", 1.5, 1.5),
         ("2026-06-01T00", 0.0, 1.5),
     ]
@@ -517,7 +517,7 @@ async def test_statistics_per_room(hass, client):
         heating([("202604", 8.0, None), ("202606", 5.0, None)], [("202604", 1.5, None)])
     ]
     await refresh(hass, entry)
-    assert await rows(hass, f"{HEATING_ID}_bad") == [
+    assert await rows(hass, f"{HEATING_ID}_bathroom") == [
         ("2026-04-01T00", 8.0, 8.0),
         ("2026-06-01T00", 5.0, 13.0),
     ]
@@ -526,16 +526,16 @@ async def test_statistics_per_room(hass, client):
 async def test_which_statistics_exist(hass, client):
     """No room statistics for a single room or for a room without any value."""
     three = heating([("202604", 1.0, None)], [("202604", 2.0, None)])
-    three.rooms["Flur"] = [MonthlyValue("202604", None, "F")]
+    three.rooms["Hallway"] = [MonthlyValue("202604", None, "F")]
     client.consumption.return_value = [three, HOT_M3]
     await set_up(hass)
     await async_wait_recording_done(hass)
     found = await get_instance(hass).async_add_executor_job(list_statistic_ids, hass)
     assert {s["statistic_id"]: s["name"] for s in found if s["source"] == DOMAIN} == {
-        HEATING_ID: "Minol Weg 1 Heizung",
-        f"{HEATING_ID}_bad": "Minol Weg 1 Heizung Bad",
-        f"{HEATING_ID}_kuche": "Minol Weg 1 Heizung Küche",
-        f"minol:{NUMBER}_hot_water_volume": "Minol Weg 1 Warmwasser",
+        HEATING_ID: "Minol Street 1 Heating",
+        f"{HEATING_ID}_bathroom": "Minol Street 1 Heating Bathroom",
+        f"{HEATING_ID}_kitchen": "Minol Street 1 Heating Kitchen",
+        f"minol:{NUMBER}_hot_water_volume": "Minol Street 1 Hot water",
     }
 
 
@@ -661,3 +661,21 @@ async def test_sensors_work_without_statistics(hass, client, caplog):
 
     await refresh(hass, entry)
     assert len(await rows(hass)) == 2
+
+
+async def test_german_names(hass, client):
+    hass.config.language = "de"
+    bath, kitchen = HEATING.rooms.values()
+    client.consumption.return_value = [replace(HEATING, rooms={"Bad": bath, "Küche": kitchen})]
+    await set_up(hass)
+    total = state(hass, f"{NUMBER}_heating_energy")
+    assert total.name == "Minol Heizung letzter Monat"
+    assert total.entity_id == "sensor.minol_heizung_letzter_monat"
+    assert state(hass, f"{NUMBER}_heating_energy_Küche").name == "Minol Heizung Küche letzter Monat"
+    await async_wait_recording_done(hass)
+    found = await get_instance(hass).async_add_executor_job(list_statistic_ids, hass)
+    assert {s["statistic_id"]: s["name"] for s in found if s["source"] == DOMAIN} == {
+        HEATING_ID: "Minol Street 1 Heizung",
+        f"{HEATING_ID}_bad": "Minol Street 1 Heizung Bad",
+        f"{HEATING_ID}_kuche": "Minol Street 1 Heizung Küche",
+    }

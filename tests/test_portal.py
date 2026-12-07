@@ -25,7 +25,7 @@ def point(month, name, value, status=None):
     return {"categoryInt": month, "keyFigure": name, "value": value, "valueStatus": status}
 
 
-def meter(number="A1", room="Bad", unit="KWH", reading=12.0, count=2, status=None):
+def meter(number="A1", room="Bathroom", unit="KWH", reading=12.0, count=2, status=None):
     return {
         "gerNr": number, "raum": room, "unit": unit, "ablesung": reading,
         "anzValues": count, "valueStatus": status,
@@ -116,7 +116,7 @@ class FakePortal:
             return web.Response(text="<html>login</html>", content_type="text/html")
         name = request.match_info["name"]
         if name == "getUserTenants":
-            return web.json_response([{"userNumber": "000000000001", "addrStreet": "Weg"}])
+            return web.json_response([{"userNumber": "000000000001", "addrStreet": "Street"}])
         body = await request.json()
         self.requests.append((name, body))
         if name == "getLayerInfo":
@@ -130,7 +130,7 @@ class FakePortal:
             return web.json_response({"oops": 1})
         return web.json_response({
             "table": [meter(unit="KWH" if body["valuesInKWH"] else "M3")],
-            "chart": [point("202512", "Bad", 1.5), point("202512", "REF", 3.0)],
+            "chart": [point("202512", "Bathroom", 1.5), point("202512", "REF", 3.0)],
         })  # fmt: skip
 
 
@@ -154,7 +154,7 @@ def test_login_and_fetch():
 
     async def test(client):
         (tenant,) = await client.tenants()
-        assert tenant.label == "Weg"
+        assert tenant.label == "Street"
         result = await client.consumption(tenant.user_number)
         assert [(c.kind, c.unit) for c in result] == [
             (Kind.HEATING, "KWH"), (Kind.HOT_WATER, "KWH"), (Kind.HOT_WATER, "M3"),
@@ -182,7 +182,7 @@ def test_broken_comparison_does_not_block_consumption():
         result = await client.consumption("000000000001")
         assert len(result) == 3
         assert not any(c.reference for c in result)
-        assert result[0].rooms["Bad"][0].value == 1.5
+        assert result[0].rooms["Bathroom"][0].value == 1.5
 
     with_client(portal, test)
 
@@ -295,15 +295,15 @@ def test_missing_and_provisional_values():
     data = {
         "table": [meter("OLD", reading=0, count=0, status="F"), meter("NEW")],
         "chart": [
-            point("202602", "Bad", 3.0, "E"),
-            point("202601", "Bad", None, "F"),
-            point("202603", "Bad", 0),
+            point("202602", "Bathroom", 3.0, "E"),
+            point("202601", "Bathroom", None, "F"),
+            point("202603", "Bathroom", 0),
             point("202603", "REF", 99.0),
         ],
     }
     result = parse_consumption(Kind.HOT_WATER, "200RAUM", data)
-    assert list(result.rooms) == ["Bad"]
-    missing, estimated, zero = result.rooms["Bad"]
+    assert list(result.rooms) == ["Bathroom"]
+    missing, estimated, zero = result.rooms["Bathroom"]
     assert missing.month == "202601" and missing.value is None
     assert estimated.value == 3.0 and estimated.provisional
     assert zero.value == 0 and not zero.provisional
@@ -319,10 +319,10 @@ def test_factor():
 def test_rooms_of_the_same_name_are_added_up():
     data = {
         "table": [meter()],
-        "chart": [point("202601", "Zimmer", 1.0), point("202601", "Zimmer", 2.0, "E"),
-                  point("202602", "Zimmer", 4.0), point("202602", "Zimmer", None, "F")],
+        "chart": [point("202601", "Room", 1.0), point("202601", "Room", 2.0, "E"),
+                  point("202602", "Room", 4.0), point("202602", "Room", None, "F")],
     }  # fmt: skip
-    january, february = parse_consumption(Kind.HEATING, "100EHRAUM", data).rooms["Zimmer"]
+    january, february = parse_consumption(Kind.HEATING, "100EHRAUM", data).rooms["Room"]
     assert (january.value, january.status) == (3.0, "E")
     assert (february.value, february.status) == (4.0, "F")
 
@@ -340,7 +340,7 @@ def test_unexpected_data(data):
 
 @pytest.mark.parametrize("value", ["1,5", True, float("nan"), [], {}])
 def test_values_must_be_numbers(value):
-    chart = [point("202601", "Bad", value)]
+    chart = [point("202601", "Bathroom", value)]
     with pytest.raises(MinolProtocolError):
         parse_consumption(Kind.HEATING, "100EHRAUM", {"table": [meter()], "chart": chart})
     with pytest.raises(MinolProtocolError):
@@ -354,7 +354,7 @@ def test_values_must_be_numbers(value):
 
 @pytest.mark.parametrize("month", ["202613", "202600", "2026", "", 202601, None])
 def test_months_must_be_valid(month):
-    chart = [point(month, "Bad", 1.0)]
+    chart = [point(month, "Bathroom", 1.0)]
     with pytest.raises(MinolProtocolError):
         parse_consumption(Kind.HEATING, "100EHRAUM", {"table": [meter()], "chart": chart})
     with pytest.raises(MinolProtocolError):

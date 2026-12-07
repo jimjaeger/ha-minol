@@ -1,4 +1,4 @@
-"""Zeichnet das Icon der Integration: Zähler mit Tropfen, halb warm, halb kalt.
+"""Draw the icon of the integration: a meter with a drop, half warm, half cold.
 
 uv run --no-project --with pillow scripts/make_icon.py custom_components/minol/brand
 """
