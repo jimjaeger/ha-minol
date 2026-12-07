@@ -409,12 +409,22 @@ async def test_diagnostics(hass, client):
     assert [value for value in personal if value in text] == []
 
 
-async def test_diagnostics_after_failed_setup(hass, client):
-    client.consumption.side_effect = MinolProtocolError("Unexpected layer info")
+@pytest.mark.parametrize(
+    ("error", "state", "types"),
+    [
+        (MinolProtocolError("secret"), "setup_retry", ["UpdateFailed", "MinolProtocolError"]),
+        (MinolAuthError("secret"), "setup_error", ["ConfigEntryAuthFailed", "MinolAuthError"]),
+        (ValueError("secret"), "setup_retry", ["ValueError"]),
+    ],
+)
+async def test_diagnostics_after_failed_setup(hass, client, error, state, types):
+    client.consumption.side_effect = error
     entry = await set_up(hass)
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["state"] == "setup_retry"
-    assert "Unexpected layer info" in result["reason"]
+    assert result["state"] == state
+    assert result["last_error"] == types
+    assert result["consumption"] == []
+    assert "secret" not in json.dumps(result)
 
 
 async def test_brand_icon(hass):

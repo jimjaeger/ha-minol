@@ -13,8 +13,8 @@ from .coordinator import MinolConfigEntry, MinolCoordinator
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: MinolConfigEntry
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {"state": entry.state.value, "reason": entry.reason}
-    # Missing if the integration could not be set up
+    result: dict[str, Any] = {"state": entry.state.value}
+    # Missing before the first setup, e.g. if the integration is disabled
     coordinator: MinolCoordinator | None = getattr(entry, "runtime_data", None)
     if coordinator is None:
         return result
@@ -50,6 +50,6 @@ async def async_get_config_entry_diagnostics(
                     for total in item.totals()
                 },
             }
-            for item in coordinator.data
+            for item in coordinator.data or []  # None after a failed setup
         ],
     }

@@ -20,8 +20,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MinolConfigEntry) -> boo
     from .coordinator import MinolCoordinator
 
     coordinator = MinolCoordinator(hass, entry)
+    entry.runtime_data = coordinator  # first, for diagnostics after a failed refresh
     await coordinator.async_config_entry_first_refresh()
-    entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
