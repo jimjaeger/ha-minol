@@ -1,8 +1,8 @@
 # Implementierung der Minol-Integration
 
-Stand: 7. Dezember 2026, Version 0.3.1
+Stand: 7. Dezember 2026, Version 0.4.0
 
-Die Integration liest Monatswerte für Heizung, Warm- und Kaltwasser aus dem Minol-Kundenportal. Sie legt daraus Sensoren an und importiert die Historie für das Energie-Dashboard. Version 0.3.1 läuft auf Home Assistant 2026.12.0 mit einem echten Minol-Konto.
+Die Integration liest Monatswerte für Heizung, Warm- und Kaltwasser aus dem Minol-Kundenportal. Sie legt daraus Sensoren an und importiert die Historie für das Energie-Dashboard. Version 0.4.0 läuft auf Home Assistant 2026.12.0 mit einem echten Minol-Konto.
 
 Warum es eine eigene Integration gibt, steht in der [Analyse bestehender Projekte](analyse-bestehende-projekte.md).
 
@@ -130,6 +130,8 @@ Das Portal liefert Monatswerte je Raum, nicht je Zähler. Der Raumverbrauch geh�
 | `minol:<Nutzernummer>_hot_water_volume` | m³ | Wasser |
 | `minol:<Nutzernummer>_cold_water_volume` | m³ | Wasser |
 
+Hat eine Verbrauchsart mehrere Räume, gibt es zusätzlich eine Statistik je Raum mit Werten, z. B. `minol:<Nutzernummer>_heating_energy_bad`. Sie ist für Diagramme gedacht. Als Quelle im Energie-Dashboard würde sie doppelt zählen, weil der Raum schon in der Summe steckt.
+
 Jeder Monat wird auf den 1. um 0 Uhr Ortszeit gebucht. Bei jedem Abruf:
 
 1. vorhandene Monate aus der Datenbank lesen
@@ -181,7 +183,7 @@ export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv   # getrennt von der Window
 uv run --group ha pytest
 ```
 
-Beide Testgruppen laufen getrennt, weil das Home-Assistant-Testpaket Netzwerkzugriffe sperrt. Stand heute bestehen 21 Portaltests und 32 Home-Assistant-Tests (mit 2026.10.4).
+Beide Testgruppen laufen getrennt, weil das Home-Assistant-Testpaket Netzwerkzugriffe sperrt. Stand heute bestehen 21 Portaltests und 34 Home-Assistant-Tests (mit 2026.10.4).
 
 **Installieren:** `custom_components/minol` nach `/config/custom_components/minol` kopieren, Home Assistant neu starten und unter „Geräte & Dienste“ Minol hinzufügen. Benötigt Home Assistant ab 2026.10.
 

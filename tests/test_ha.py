@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.components.recorder import get_instance
-from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.components.recorder.statistics import list_statistic_ids, statistics_during_period
 from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER, ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -489,3 +489,41 @@ async def test_factor(hass, client):
     assert er.async_get(hass).async_get(factor.entity_id).entity_category == "diagnostic"
     assert state(hass, f"{NUMBER}_meter_H2_factor") is None
     assert state(hass, f"{NUMBER}_meter_W1_factor") is None
+
+
+async def test_statistics_per_room(hass, client):
+    entry = await set_up(hass)
+    assert await rows(hass, f"{HEATING_ID}_bad") == [
+        ("2026-04-01T00", 10.0, 10.0),
+        ("2026-06-01T00", 5.0, 15.0),
+    ]
+    # Zero is a value, a missing month is not.
+    assert await rows(hass, f"{HEATING_ID}_kuche") == [
+        ("2026-04-01T00", 1.5, 1.5),
+        ("2026-06-01T00", 0.0, 1.5),
+    ]
+
+    client.consumption.return_value = [
+        heating([("202604", 8.0, None), ("202606", 5.0, None)], [("202604", 1.5, None)])
+    ]
+    await refresh(hass, entry)
+    assert await rows(hass, f"{HEATING_ID}_bad") == [
+        ("2026-04-01T00", 8.0, 8.0),
+        ("2026-06-01T00", 5.0, 13.0),
+    ]
+
+
+async def test_which_statistics_exist(hass, client):
+    """No room statistics for a single room or for a room without any value."""
+    three = heating([("202604", 1.0, None)], [("202604", 2.0, None)])
+    three.rooms["Flur"] = [MonthlyValue("202604", None, "F")]
+    client.consumption.return_value = [three, HOT_M3]
+    await set_up(hass)
+    await async_wait_recording_done(hass)
+    found = await get_instance(hass).async_add_executor_job(list_statistic_ids, hass)
+    assert {s["statistic_id"]: s["name"] for s in found if s["source"] == DOMAIN} == {
+        HEATING_ID: "Minol Weg 1 Heizung",
+        f"{HEATING_ID}_bad": "Minol Weg 1 Heizung Bad",
+        f"{HEATING_ID}_kuche": "Minol Weg 1 Heizung Küche",
+        f"minol:{NUMBER}_hot_water_volume": "Minol Weg 1 Warmwasser",
+    }

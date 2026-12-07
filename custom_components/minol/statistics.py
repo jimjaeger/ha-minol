@@ -18,9 +18,10 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 
 from .const import DOMAIN
-from .models import Consumption
+from .models import Consumption, MonthlyValue
 
 # Minol's unit -> unit and unit class in Home Assistant
 UNITS = {
@@ -49,33 +50,45 @@ async def async_import_statistics(
     names = NAMES["de" if hass.config.language.startswith("de") else "en"]
     for item in data:
         statistic_id = f"{DOMAIN}:{user_number}_{item.key}"
-        unit, unit_class = UNITS.get(item.unit, (item.unit, None))
+        name = f"{title} {names.get(item.key, item.key)}"
+        await _async_import(hass, statistic_id, name, item.unit, item.totals())
+        if len(item.rooms) > 1:  # a single room equals the total
+            for room, months in item.rooms.items():
+                room_id = f"{statistic_id}_{slugify(room)}"
+                await _async_import(hass, room_id, f"{name} {room}", item.unit, months)
 
-        # Keep months the portal no longer offers, overwrite those it corrected.
-        values = await _async_known_values(hass, statistic_id)
-        for month in item.totals():
-            if month.value is not None:
-                values[_month_start(month.month)] = month.value
 
-        total = 0.0
-        rows = []
-        for start in sorted(values):
-            total = round(total + values[start], 3)
-            rows.append(StatisticData(start=start, state=values[start], sum=total))
+async def _async_import(
+    hass: HomeAssistant, statistic_id: str, name: str, unit: str, months: list[MonthlyValue]
+) -> None:
+    # Keep months the portal no longer offers, overwrite those it corrected.
+    values = await _async_known_values(hass, statistic_id)
+    for month in months:
+        if month.value is not None:
+            values[_month_start(month.month)] = month.value
+    if not values:
+        return
 
-        async_add_external_statistics(
-            hass,
-            StatisticMetaData(
-                mean_type=StatisticMeanType.NONE,
-                has_sum=True,
-                name=f"{title} {names.get(item.key, item.key)}",
-                source=DOMAIN,
-                statistic_id=statistic_id,
-                unit_class=unit_class,
-                unit_of_measurement=unit,
-            ),
-            rows,
-        )
+    total = 0.0
+    rows = []
+    for start in sorted(values):
+        total = round(total + values[start], 3)
+        rows.append(StatisticData(start=start, state=values[start], sum=total))
+
+    ha_unit, unit_class = UNITS.get(unit, (unit, None))
+    async_add_external_statistics(
+        hass,
+        StatisticMetaData(
+            mean_type=StatisticMeanType.NONE,
+            has_sum=True,
+            name=name,
+            source=DOMAIN,
+            statistic_id=statistic_id,
+            unit_class=unit_class,
+            unit_of_measurement=ha_unit,
+        ),
+        rows,
+    )
 
 
 async def _async_known_values(hass: HomeAssistant, statistic_id: str) -> dict[datetime, float]:
