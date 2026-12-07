@@ -1,0 +1,75 @@
+{
+  "entity": {
+    "sensor": {
+      "heating_energy": {
+        "default": "mdi:radiator"
+      },
+      "heating_energy_room": {
+        "default": "mdi:radiator"
+      },
+      "heating_units": {
+        "default": "mdi:radiator"
+      },
+      "heating_units_room": {
+        "default": "mdi:radiator"
+      },
+      "hot_water_energy": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_energy_room": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_volume": {
+        "default": "mdi:water-thermometer"
+      },
+      "hot_water_volume_room": {
+        "default": "mdi:water-thermometer"
+      },
+      "cold_water_volume": {
+        "default": "mdi:water"
+      },
+      "cold_water_volume_room": {
+        "default": "mdi:water"
+      },
+      "heating_energy_comparison": {
+        "default": "mdi:scale-balance"
+      },
+      "heating_units_comparison": {
+        "default": "mdi:scale-balance"
+      },
+      "hot_water_energy_comparison": {
+        "default": "mdi:scale-balance"
+      },
+      "cold_water_volume_comparison": {
+        "default": "mdi:scale-balance"
+      },
+      "reading": {
+        "default": "mdi:counter"
+      },
+      "report_month": {
+        "default": "mdi:calendar-month"
+      },
+      "last_fetch": {
+        "default": "mdi:cloud-download-outline"
+      },
+      "heating_energy_meter": {
+        "default": "mdi:radiator"
+      },
+      "heating_units_meter": {
+        "default": "mdi:radiator"
+      },
+      "hot_water_energy_meter": {
+        "default": "mdi:water-boiler"
+      },
+      "hot_water_volume_meter": {
+        "default": "mdi:water-thermometer"
+      },
+      "cold_water_volume_meter": {
+        "default": "mdi:water"
+      },
+      "factor": {
+        "default": "mdi:multiplication"
+      }
+    }
+  }
+}

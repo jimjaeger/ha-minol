@@ -25,7 +25,8 @@ class Tenant:
 class MonthlyValue:
     month: str  # YYYYMM
     value: float | None  # None: Minol has no value. Never treat this as 0.
-    status: str | None  # Seen: "E" (probably estimated) and "F" (missing or faulty)
+    # "E": contains calculated substitutes, "F": radio transmission incomplete, "B": both
+    status: str | None
 
     @property
     def provisional(self) -> bool:
@@ -39,6 +40,8 @@ class Meter:
     # As shown on the device: m³ for water, dimensionless for heat cost allocators.
     reading: float | None
     status: str | None
+    # Weighs heat cost allocator units by radiator. Already included in the kWh values.
+    factor: float | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class Consumption:
     unit: str  # as delivered, e.g. "KWH" or "M3"
     rooms: dict[str, list[MonthlyValue]]  # "" if the portal has no room breakdown
     meters: list[Meter]
+    # Minol's comparison value per month (YYYYMM)
+    reference: dict[str, float] = field(default_factory=dict)
 
     @property
     def key(self) -> str:

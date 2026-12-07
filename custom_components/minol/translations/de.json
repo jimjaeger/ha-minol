@@ -2,35 +2,50 @@
   "config": {
     "step": {
       "user": {
-        "description": "Zugangsdaten für das Minol-Kundenportal (webservices.minol.com).",
+        "title": "Mit Minol verbinden",
+        "description": "Holt deinen monatlichen Verbrauch von Heizung, Warm- und Kaltwasser aus dem [Minol-Kundenportal]({portal_url}).\n\nDu brauchst ein Konto, mit dem du dort deine Verbrauchswerte siehst.",
         "data": {
           "email": "E-Mail",
           "password": "Passwort"
+        },
+        "data_description": {
+          "email": "Die Adresse, mit der du dich im Minol-Kundenportal anmeldest.",
+          "password": "Dein Passwort für das Minol-Kundenportal. Es wird in Home Assistant gespeichert."
         }
       },
       "flat": {
-        "description": "Welche Wohnung soll eingerichtet werden?",
+        "title": "Wohnung auswählen",
+        "description": "Zu deinem Konto gehören mehrere Wohnungen. Weitere kannst du später genauso hinzufügen.",
         "data": {
           "user_number": "Wohnung"
+        },
+        "data_description": {
+          "user_number": "In Klammern steht die Nutzernummer bei Minol."
         }
       },
       "reauth_confirm": {
-        "title": "Neu anmelden",
-        "description": "Minol hat die Anmeldung für {email} abgelehnt. Bitte das aktuelle Passwort eingeben.",
+        "title": "Neu bei Minol anmelden",
+        "description": "Minol hat die Anmeldung für {email} abgelehnt, vermutlich wurde das Passwort geändert.",
         "data": {
           "password": "Passwort"
+        },
+        "data_description": {
+          "password": "Dein aktuelles Passwort für das Minol-Kundenportal."
         }
       }
     },
     "error": {
-      "invalid_auth": "E-Mail oder Passwort falsch.",
-      "cannot_connect": "Minol ist nicht erreichbar.",
-      "unexpected_answer": "Minol hat unerwartet geantwortet. Bitte prüfen, ob die Anmeldung im Browser klappt.",
-      "no_flat": "Das Konto hat keine Wohnung mit Verbrauchsdaten."
+      "invalid_auth": "E-Mail oder Passwort ist falsch. Prüfe die Anmeldung im Browser, bevor du es noch einmal versuchst, damit Minol dein Konto nicht sperrt.",
+      "cannot_connect": "Minol ist gerade nicht erreichbar. Versuche es später noch einmal.",
+      "unexpected_answer": "Minol hat unerwartet geantwortet. Prüfe, ob die Anmeldung im Browser klappt.",
+      "no_flat": "Zu diesem Konto gibt es keine Wohnung mit Verbrauchswerten."
     },
     "abort": {
       "already_configured": "Diese Wohnung ist bereits eingerichtet.",
-      "reauth_successful": "Anmeldung erfolgreich."
+      "reauth_successful": "Die Anmeldung war erfolgreich."
+    },
+    "create_entry": {
+      "default": "Minol ist eingerichtet. Im Gerät „Minol“ findest du den Verbrauch deiner Wohnung, in den übrigen Geräten Verbrauch und Stand der einzelnen Zähler. Räume zuzuordnen ist freiwillig.\n\n**Tipp:** Füge Minol unter Einstellungen → Dashboards → Energie hinzu (Wasser bei „Wasser“, Heizung bei „Gas“). In der Jahresansicht siehst du dann alle Monate."
     }
   },
   "device": {
@@ -47,37 +62,484 @@
   "entity": {
     "sensor": {
       "heating_energy": {
-        "name": "Heizung letzter Monat"
+        "name": "Heizung letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "heating_energy_room": {
-        "name": "Heizung {room} letzter Monat"
+        "name": "Heizung {room} letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
+      },
+      "heating_energy_meter": {
+        "name": "Verbrauch letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "heating_units": {
-        "name": "Heizung Einheiten letzter Monat"
+        "name": "Heizung Einheiten letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "heating_units_room": {
-        "name": "Heizung Einheiten {room} letzter Monat"
+        "name": "Heizung Einheiten {room} letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
+      },
+      "heating_units_meter": {
+        "name": "Verbrauch letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "hot_water_energy": {
-        "name": "Warmwasser Energie letzter Monat"
+        "name": "Warmwasser Energie letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "hot_water_energy_room": {
-        "name": "Warmwasser Energie {room} letzter Monat"
+        "name": "Warmwasser Energie {room} letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
+      },
+      "hot_water_energy_meter": {
+        "name": "Energie letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "hot_water_volume": {
-        "name": "Warmwasser letzter Monat"
+        "name": "Warmwasser letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "hot_water_volume_room": {
-        "name": "Warmwasser {room} letzter Monat"
+        "name": "Warmwasser {room} letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
+      },
+      "hot_water_volume_meter": {
+        "name": "Verbrauch letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "cold_water_volume": {
-        "name": "Kaltwasser letzter Monat"
+        "name": "Kaltwasser letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
       },
       "cold_water_volume_room": {
-        "name": "Kaltwasser {room} letzter Monat"
+        "name": "Kaltwasser {room} letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
+      },
+      "cold_water_volume_meter": {
+        "name": "Verbrauch letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          }
+        }
+      },
+      "heating_energy_comparison": {
+        "name": "Heizung gegenüber Normwert",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          },
+          "reference": {
+            "name": "Normwert in kWh"
+          }
+        }
+      },
+      "heating_units_comparison": {
+        "name": "Heizung Einheiten gegenüber Normwert",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          },
+          "reference": {
+            "name": "Normwert"
+          }
+        }
+      },
+      "hot_water_energy_comparison": {
+        "name": "Warmwasser gegenüber Normwert",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          },
+          "reference": {
+            "name": "Normwert in kWh"
+          }
+        }
+      },
+      "cold_water_volume_comparison": {
+        "name": "Kaltwasser gegenüber Durchschnitt",
+        "state_attributes": {
+          "month": {
+            "name": "Verbrauchsmonat"
+          },
+          "status": {
+            "name": "Datenqualität",
+            "state": {
+              "complete": "Vollständig",
+              "substitute": "Enthält von Minol berechnete Ersatzwerte",
+              "incomplete": "Unvollständig, Funkwerte fehlen",
+              "substitute_and_incomplete": "Ersatzwerte, trotzdem unvollständig"
+            }
+          },
+          "provisional": {
+            "name": "Vorläufig",
+            "state": {
+              "true": "Ja",
+              "false": "Nein"
+            }
+          },
+          "reference": {
+            "name": "Durchschnitt in m³"
+          }
+        }
       },
       "reading": {
         "name": "Zählerstand"
+      },
+      "report_month": {
+        "name": "Berichtsmonat"
+      },
+      "last_fetch": {
+        "name": "Letzter Abruf"
+      },
+      "factor": {
+        "name": "Bewertungsfaktor"
       }
     }
   }

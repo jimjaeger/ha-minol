@@ -1,6 +1,6 @@
 # Plan für Version 0.2
 
-Stand: 7. Dezember 2026. Status: geplant, noch nichts umgesetzt.
+Stand: 7. Dezember 2026. Status: umgesetzt und installiert. Nur der Diagnose-Export ist am echten System noch nicht ausprobiert.
 
 ## Ziel
 

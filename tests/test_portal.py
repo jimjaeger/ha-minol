@@ -15,7 +15,7 @@ from custom_components.minol.errors import (
 )
 from custom_components.minol.models import Kind
 from custom_components.minol.portal import PortalClient
-from custom_components.minol.portal.client import EM_DATA, parse_consumption
+from custom_components.minol.portal.client import EM_DATA, parse_consumption, parse_reference
 from custom_components.minol.portal.http import PortalHttp
 
 TENANT = "/tenant/POLICY"
@@ -42,6 +42,7 @@ class FakePortal:
         self.login_status = "200"
         self.acs = None  # overrides the target of the SAML form
         self.always_expired = False
+        self.broken_reference = False
 
     async def __aenter__(self):
         portal, identity = web.Application(), web.Application()
@@ -124,9 +125,11 @@ class FakePortal:
                             {"type": "CALYEAR", "key": "2026"}],
                 "views": [{"key": k} for k in ("dashboard", "100EH", "100EHRAUM", "200RAUM")],
             })  # fmt: skip
+        if body["refObject"] != "NOREF" and self.broken_reference:
+            return web.json_response({"oops": 1})
         return web.json_response({
             "table": [meter(unit="KWH" if body["valuesInKWH"] else "M3")],
-            "chart": [point("202512", "Bad", 1.5)],
+            "chart": [point("202512", "Bad", 1.5), point("202512", "REF", 3.0)],
         })  # fmt: skip
 
 
@@ -155,6 +158,10 @@ def test_login_and_fetch():
         assert [(c.kind, c.unit) for c in result] == [
             (Kind.HEATING, "KWH"), (Kind.HOT_WATER, "KWH"), (Kind.HOT_WATER, "M3"),
         ]  # fmt: skip
+        # The fake portal has no view with comparison values for hot water.
+        assert [c.reference for c in result] == [{"202512": 3.0}, {}, {}]
+        assert client.months == ["202512", "202601"]
+        assert "100EH" in client.views
 
     with_client(portal, test)
     assert portal.logins == 1
@@ -162,6 +169,32 @@ def test_login_and_fetch():
     assert name == "readData"
     assert body["dlgKey"] == "100EHRAUM"
     assert (body["timelineStart"], body["timelineEndTxt"]) == ("202512", "01.2026")
+    (reference,) = [body for _, body in portal.requests if body["refObject"] == "DIN_AVG"]
+    assert (reference["dlgKey"], reference["valuesInKWH"]) == ("100EH", True)
+
+
+def test_broken_comparison_does_not_block_consumption():
+    portal = FakePortal()
+    portal.broken_reference = True
+
+    async def test(client):
+        result = await client.consumption("000000000001")
+        assert len(result) == 3
+        assert not any(c.reference for c in result)
+        assert result[0].rooms["Bad"][0].value == 1.5
+
+    with_client(portal, test)
+
+
+def test_comparison_values():
+    data = {
+        "table": [meter(unit="KWH")],
+        "chart": [point("202601", "REF", 3.0), point("202602", "REF", None),
+                  point("202601", "HEIZUNG", 1.0)],
+    }  # fmt: skip
+    assert parse_reference("KWH", data) == {"202601": 3.0}
+    assert parse_reference("M3", data) == {}
+    assert parse_reference("KWH", {"table": [], "chart": []}) == {}
 
 
 def test_expired_session_logs_in_again():
@@ -252,6 +285,12 @@ def test_missing_and_provisional_values():
     assert estimated.value == 3.0 and estimated.provisional
     assert zero.value == 0 and not zero.provisional
     assert [(m.number, m.reading) for m in result.meters] == [("OLD", None), ("NEW", 12.0)]
+
+
+def test_factor():
+    table = [meter("A") | {"bewertung": 2.228}, meter("B") | {"bewertung": 0}, meter("C")]
+    result = parse_consumption(Kind.HEATING, "100EHRAUM", {"table": table, "chart": []})
+    assert [m.factor for m in result.meters] == [2.228, None, None]
 
 
 def test_rooms_of_the_same_name_are_added_up():

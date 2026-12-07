@@ -1,6 +1,8 @@
 """Read consumption data from the portal."""
 
 import json
+import logging
+from dataclasses import replace
 from typing import Any
 
 import aiohttp
@@ -10,6 +12,8 @@ from ..models import Consumption, Kind, Meter, MonthlyValue, Tenant
 from .auth import login
 from .http import IDENTITY, PORTAL, REDIRECTS, PortalHttp
 
+_LOGGER = logging.getLogger(__name__)
+
 EM_DATA = "/minol.com~kundenportal~em~web/rest/EMData"
 
 # Preferred view first; accounts differ in which ones they offer.
@@ -17,6 +21,13 @@ VIEWS = {
     Kind.HEATING: ("HEIZUNG", ("100EHRAUM", "100KWHRAUM", "100EH", "100KWH")),
     Kind.HOT_WATER: ("WARMWASSER", ("200RAUM", "200")),
     Kind.COLD_WATER: ("KALTWASSER", ("300RAUM", "300")),
+}
+
+# Comparison values: which one to ask for, and the views that offer it.
+REFERENCES = {
+    Kind.HEATING: ("DIN_AVG", ("100EH", "100KWH")),
+    Kind.HOT_WATER: ("DIN_AVG", ("200",)),
+    Kind.COLD_WATER: ("UPPER_LEVEL", ("300",)),
 }
 
 
@@ -45,6 +56,9 @@ class PortalClient:
         self._email = email
         self._password = password
         self._logged_in = False
+        # What the portal offered last, for diagnostics
+        self.views: list[str] = []
+        self.months: list[str] = []
 
     async def tenants(self) -> list[Tenant]:
         rows = await self._call("GET", "getUserTenants")
@@ -80,6 +94,7 @@ class PortalClient:
             offered = {view["key"] for view in info["views"]}
         except (KeyError, TypeError):
             raise MinolProtocolError("Unexpected layer info") from None
+        self.views, self.months = sorted(offered), sorted(months)
         if not months:
             return []
 
@@ -103,9 +118,33 @@ class PortalClient:
                     selection | {"consType": cons_type, "dlgKey": view, "valuesInKWH": in_kwh},
                 )
                 parsed = parse_consumption(kind, view, data)
-                if parsed is not None:
-                    result.append(parsed)
+                if parsed is None:
+                    continue
+                # Water volume is compared for cold water only, hot water as energy.
+                if not (kind is Kind.HOT_WATER and not in_kwh):
+                    reference = await self._reference(
+                        kind, parsed.unit, offered, selection | {"consType": cons_type}
+                    )
+                    parsed = replace(parsed, reference=reference)
+                result.append(parsed)
         return result
+
+    async def _reference(
+        self, kind: Kind, unit: str, offered: set[str], selection: dict
+    ) -> dict[str, float]:
+        """Comparison values. A nice extra, so problems must not block the consumption."""
+        ref_object, candidates = REFERENCES[kind]
+        view = next((key for key in candidates if key in offered), None)
+        if view is None:
+            return {}
+        try:
+            data = await self._call(
+                "POST", "readData", selection | {"dlgKey": view, "refObject": ref_object}
+            )
+            return parse_reference(unit, data)
+        except MinolProtocolError as err:
+            _LOGGER.warning("No comparison values for %s: %s", kind, err)
+            return {}
 
     async def _call(self, method: str, name: str, body: dict | None = None) -> Any:
         for attempt in range(2):
@@ -137,6 +176,20 @@ class PortalClient:
             return json.loads(reply.text)
         except ValueError:
             raise MinolProtocolError(f"{name} did not return JSON") from None
+
+
+def parse_reference(unit: str, data: Any) -> dict[str, float]:
+    """Comparison values per month. Empty if they are in another unit."""
+    try:
+        if not data["table"] or data["table"][0]["unit"] != unit:
+            return {}
+        return {
+            point["categoryInt"]: point["value"]
+            for point in data["chart"]
+            if point["keyFigure"] == "REF" and point["value"] is not None
+        }
+    except (KeyError, TypeError):
+        raise MinolProtocolError("Unexpected comparison data") from None
 
 
 def parse_consumption(kind: Kind, view: str, data: Any) -> Consumption | None:
@@ -171,6 +224,7 @@ def parse_consumption(kind: Kind, view: str, data: Any) -> Consumption | None:
                     # Meters without any value report 0, which is not a real reading.
                     reading=row["ablesung"] if row["anzValues"] else None,
                     status=row.get("valueStatus") or None,
+                    factor=row.get("bewertung") or None,  # 0 if the meter has no values
                 )
                 for row in table
             ],

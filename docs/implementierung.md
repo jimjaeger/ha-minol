@@ -1,8 +1,8 @@
 # Implementierung der Minol-Integration
 
-Stand: 7. Dezember 2026, Version 0.1.0
+Stand: 7. Dezember 2026, Version 0.3.1
 
-Die Integration liest Monatswerte für Heizung, Warm- und Kaltwasser aus dem Minol-Kundenportal. Sie legt daraus Sensoren an und importiert die Historie für das Energie-Dashboard. Sie läuft auf Home Assistant 2026.12.0 mit einem echten Minol-Konto.
+Die Integration liest Monatswerte für Heizung, Warm- und Kaltwasser aus dem Minol-Kundenportal. Sie legt daraus Sensoren an und importiert die Historie für das Energie-Dashboard. Version 0.3.1 läuft auf Home Assistant 2026.12.0 mit einem echten Minol-Konto.
 
 Warum es eine eigene Integration gibt, steht in der [Analyse bestehender Projekte](analyse-bestehende-projekte.md).
 
@@ -30,8 +30,11 @@ Alles unter `custom_components/minol/`:
 | `coordinator.py` | Regelmäßiger Abruf |
 | `sensor.py` | Sensoren und Geräte |
 | `statistics.py` | Import der Monatshistorie |
+| `diagnostics.py` | Diagnose-Export |
 | `config_flow.py` | Einrichtung und erneute Anmeldung |
 | `translations/` | Texte auf Deutsch und Englisch |
+| `icons.json` | Icons der Sensoren |
+| `brand/` | Icon der Integration, erzeugt mit `scripts/make_icon.py` |
 
 `portal/`, `models.py` und `errors.py` benötigen kein Home Assistant. Deshalb laufen Prüfskript und Portaltests auch ohne, und eine zweite Datenquelle wie die Minol-App ließe sich ergänzen. Damit das so bleibt, importiert `__init__.py` Home Assistant erst bei Bedarf.
 
@@ -66,6 +69,16 @@ Pfad: `/minol.com~kundenportal~em~web/rest/EMData/`
 
 Pro Abruf gibt es einen `readData`-Aufruf je Verbrauchsart. Warmwasser wird zweimal abgefragt, in kWh und in m³ (`valuesInKWH`).
 
+Dazu kommt je Verbrauchsart eine Anfrage für Minols Vergleichswerte:
+
+| Verbrauchsart | `refObject` | Ansicht | Vergleich mit |
+|---|---|---|---|
+| Heizung | `DIN_AVG` | `100EH` oder `100KWH` | Normwert |
+| Warmwasser (kWh) | `DIN_AVG` | `200` | Normwert |
+| Kaltwasser | `UPPER_LEVEL` | `300` | Durchschnitt, vermutlich des Gebäudes |
+
+Eine unverständliche Antwort darauf wird protokolliert, die Verbrauchswerte werden trotzdem aktualisiert.
+
 Eine abgelaufene Sitzung meldet das Portal auch mit Status 200 und einer HTML-Seite. Der Client meldet sich dann einmal neu an.
 
 ### Statuskennzeichen
@@ -85,12 +98,28 @@ Die Integration setzt bei jedem Kennzeichen das Attribut `provisional`.
 
 | Sensor | Gerät | Wert |
 |---|---|---|
-| Verbrauch letzter Monat | „Minol“ | Je Verbrauchsart, gesamt und je Raum |
+| Verbrauch letzter Monat, gesamt | „Minol“ | Je Verbrauchsart |
+| Verbrauch letzter Monat, je Raum | Zähler des Raums | Warmwasser in kWh und m³ |
+| Abweichung vom Vergleichswert | „Minol“ | Letzter Monat in %, negativ heißt weniger; unbekannt ohne Vergleich |
+| Berichtsmonat | „Minol“ | Neuester Monat mit mindestens einem Wert, z. B. `2026-11` |
+| Letzter Abruf | „Minol“ | Letzter erfolgreicher Abruf; bleibt bei Fehlern sichtbar |
 | Zählerstand | Ein Gerät je Zähler | Letzter Stand; bei Heizkostenverteilern ohne Einheit |
+| Bewertungsfaktor | Heizkostenverteiler | Gewichtet die Einheiten nach Heizkörper, in den kWh-Werten bereits enthalten |
 
-Die Verbrauchssensoren haben die Attribute `month`, `provisional` und `status`. Neue Räume und Zähler kommen automatisch hinzu.
+Verbrauchs- und Vergleichssensoren haben diese Attribute:
 
-**Die Sensoren haben absichtlich keine `state_class`.** Minol meldet Monate im Nachhinein, Home Assistant würde sie sonst am Tag des Abrufs verbuchen.
+| Attribut | Anzeige | Wert |
+|---|---|---|
+| `month` | Verbrauchsmonat | z. B. `2026-11` |
+| `status` | Datenqualität | `complete`, `substitute` (`E`), `incomplete` (`F`) oder `substitute_and_incomplete` (`B`) |
+| `provisional` | Vorläufig | `true`, sobald Minol ein Kennzeichen setzt |
+| `reference` | Normwert oder Durchschnitt | Nur bei Vergleichssensoren |
+
+Neue Räume und Zähler kommen automatisch hinzu.
+
+Das Portal liefert Monatswerte je Raum, nicht je Zähler. Der Raumverbrauch gehört deshalb nur dann zum Zählergerät, wenn der Raum genau einen Zähler mit Werten hat. Sonst bleibt er unter „Minol“, außer es gibt nur diesen einen Raum: Dann entfällt er, weil er der Gesamtsumme entspricht.
+
+**Die Verbrauchssensoren und Zählerstände haben absichtlich keine `state_class`.** Minol meldet Monate im Nachhinein, Home Assistant würde sie sonst am Tag des Abrufs verbuchen.
 
 ### Langzeitstatistik
 
@@ -116,6 +145,10 @@ So werden Korrekturen übernommen, und Monate, die das Portal nicht mehr anbiete
 | `MinolAuthError` | Zugangsdaten abgelehnt | Fragt nach dem Passwort; keine Wiederholung, um eine Kontosperre zu vermeiden |
 | `MinolConnectionError` | Netzwerk oder Server | Neuer Versuch beim nächsten Abruf |
 | `MinolProtocolError` | Unerwartete Antwort, etwa nach einer Portaländerung | Neuer Versuch beim nächsten Abruf |
+
+### Diagnose-Export
+
+Er nennt Zustand, Fehlerart, angebotene Ansichten und Monate sowie je Monat, ob Werte vorliegen. Exportiert wird nur, was `diagnostics.py` ausdrücklich aufführt: keine Zugangsdaten, Namen, Nummern oder Messwerte.
 
 ## Sicherheit
 
@@ -148,7 +181,7 @@ export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv   # getrennt von der Window
 uv run --group ha pytest
 ```
 
-Beide Testgruppen laufen getrennt, weil das Home-Assistant-Testpaket Netzwerkzugriffe sperrt. Stand heute bestehen 18 Portaltests und 17 Home-Assistant-Tests (mit 2026.10.4).
+Beide Testgruppen laufen getrennt, weil das Home-Assistant-Testpaket Netzwerkzugriffe sperrt. Stand heute bestehen 21 Portaltests und 32 Home-Assistant-Tests (mit 2026.10.4).
 
 **Installieren:** `custom_components/minol` nach `/config/custom_components/minol` kopieren, Home Assistant neu starten und unter „Geräte & Dienste“ Minol hinzufügen. Benötigt Home Assistant ab 2026.10.
 
@@ -161,8 +194,6 @@ Beide Testgruppen laufen getrennt, weil das Home-Assistant-Testpaket Netzwerkzug
 
 ## Offen
 
-- Vergleichswerte von Minol als Sensor
-- Diagnose-Export ohne persönliche Daten
-- Icon, Lizenz sowie Dokumentations- und Issue-Link im Manifest, nötig für eine Veröffentlichung über HACS
+- Lizenz sowie Dokumentations- und Issue-Link im Manifest, nötig für eine Veröffentlichung über HACS
 - Automatische Prüfung mit hassfest und HACS
 - Minol-App als zweite Datenquelle, falls nötig

@@ -15,7 +15,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .const import CONF_USER_NUMBER, DOMAIN
+from .const import CONF_USER_NUMBER, DOMAIN, PORTAL_URL
 from .coordinator import create_client
 from .errors import MinolAuthError, MinolConnectionError, MinolError
 from .models import Tenant
@@ -62,6 +62,7 @@ class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
                 USER_SCHEMA, {CONF_EMAIL: self._credentials.get(CONF_EMAIL)}
             ),
             errors=errors,
+            description_placeholders={"portal_url": PORTAL_URL},
         )
 
     async def async_step_flat(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

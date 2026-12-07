@@ -2,35 +2,50 @@
   "config": {
     "step": {
       "user": {
-        "description": "Credentials for the Minol customer portal (webservices.minol.com).",
+        "title": "Connect to Minol",
+        "description": "Fetches your monthly heating, hot water and cold water consumption from the [Minol customer portal]({portal_url}).\n\nYou need an account that shows your consumption there.",
         "data": {
           "email": "Email",
           "password": "Password"
+        },
+        "data_description": {
+          "email": "The address you use to log in to the Minol customer portal.",
+          "password": "Your password for the Minol customer portal. It is stored in Home Assistant."
         }
       },
       "flat": {
-        "description": "Which flat do you want to set up?",
+        "title": "Select a flat",
+        "description": "Your account has several flats. You can add others later in the same way.",
         "data": {
           "user_number": "Flat"
+        },
+        "data_description": {
+          "user_number": "Minol's user number is given in brackets."
         }
       },
       "reauth_confirm": {
-        "title": "Log in again",
-        "description": "Minol rejected the login for {email}. Please enter the current password.",
+        "title": "Log in to Minol again",
+        "description": "Minol rejected the login for {email}, probably because the password was changed.",
         "data": {
           "password": "Password"
+        },
+        "data_description": {
+          "password": "Your current password for the Minol customer portal."
         }
       }
     },
     "error": {
-      "invalid_auth": "Wrong email or password.",
-      "cannot_connect": "Minol cannot be reached.",
-      "unexpected_answer": "Minol answered unexpectedly. Please check whether you can log in with a browser.",
-      "no_flat": "The account has no flat with consumption data."
+      "invalid_auth": "Wrong email or password. Check the login in a browser before trying again, so that Minol does not lock your account.",
+      "cannot_connect": "Minol cannot be reached right now. Try again later.",
+      "unexpected_answer": "Minol answered unexpectedly. Check whether you can log in with a browser.",
+      "no_flat": "This account has no flat with consumption data."
     },
     "abort": {
       "already_configured": "This flat is already set up.",
       "reauth_successful": "Login successful."
+    },
+    "create_entry": {
+      "default": "Minol is set up. The device \"Minol\" shows the consumption of your flat, the other devices show consumption and reading of each meter. Assigning areas is optional.\n\n**Tip:** Add Minol under Settings → Dashboards → Energy (water under \"Water\", heating under \"Gas\"). The year view then shows all months."
     }
   },
   "device": {
@@ -47,37 +62,484 @@
   "entity": {
     "sensor": {
       "heating_energy": {
-        "name": "Heating last month"
+        "name": "Heating last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "heating_energy_room": {
-        "name": "Heating {room} last month"
+        "name": "Heating {room} last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "heating_energy_meter": {
+        "name": "Consumption last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "heating_units": {
-        "name": "Heating units last month"
+        "name": "Heating units last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "heating_units_room": {
-        "name": "Heating units {room} last month"
+        "name": "Heating units {room} last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "heating_units_meter": {
+        "name": "Consumption last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "hot_water_energy": {
-        "name": "Hot water energy last month"
+        "name": "Hot water energy last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "hot_water_energy_room": {
-        "name": "Hot water energy {room} last month"
+        "name": "Hot water energy {room} last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "hot_water_energy_meter": {
+        "name": "Energy last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "hot_water_volume": {
-        "name": "Hot water last month"
+        "name": "Hot water last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "hot_water_volume_room": {
-        "name": "Hot water {room} last month"
+        "name": "Hot water {room} last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "hot_water_volume_meter": {
+        "name": "Consumption last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "cold_water_volume": {
-        "name": "Cold water last month"
+        "name": "Cold water last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
       },
       "cold_water_volume_room": {
-        "name": "Cold water {room} last month"
+        "name": "Cold water {room} last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "cold_water_volume_meter": {
+        "name": "Consumption last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          }
+        }
+      },
+      "heating_energy_comparison": {
+        "name": "Heating compared to standard",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          },
+          "reference": {
+            "name": "Standard in kWh"
+          }
+        }
+      },
+      "heating_units_comparison": {
+        "name": "Heating units compared to standard",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          },
+          "reference": {
+            "name": "Standard"
+          }
+        }
+      },
+      "hot_water_energy_comparison": {
+        "name": "Hot water compared to standard",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          },
+          "reference": {
+            "name": "Standard in kWh"
+          }
+        }
+      },
+      "cold_water_volume_comparison": {
+        "name": "Cold water compared to average",
+        "state_attributes": {
+          "month": {
+            "name": "Month of consumption"
+          },
+          "status": {
+            "name": "Data quality",
+            "state": {
+              "complete": "Complete",
+              "substitute": "Contains substitutes calculated by Minol",
+              "incomplete": "Incomplete, radio values missing",
+              "substitute_and_incomplete": "Substitutes, but still incomplete"
+            }
+          },
+          "provisional": {
+            "name": "Provisional",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          },
+          "reference": {
+            "name": "Average in m³"
+          }
+        }
       },
       "reading": {
         "name": "Reading"
+      },
+      "report_month": {
+        "name": "Report month"
+      },
+      "last_fetch": {
+        "name": "Last fetch"
+      },
+      "factor": {
+        "name": "Evaluation factor"
       }
     }
   }

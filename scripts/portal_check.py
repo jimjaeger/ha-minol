@@ -45,6 +45,12 @@ async def check_data(email: str, password: str) -> None:
                         for v in values
                     )
                     print(f"  {room or 'gesamt'}: {months}")
+                if item.reference:
+                    months = "  ".join(
+                        f"{month[4:]}/{month[2:4]}: {value}"
+                        for month, value in sorted(item.reference.items())
+                    )
+                    print(f"  Vergleichswert: {months}")
 
 
 def main() -> int:
