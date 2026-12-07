@@ -4,7 +4,7 @@ import json
 import logging
 import math
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 import aiohttp
@@ -18,18 +18,25 @@ _LOGGER = logging.getLogger(__name__)
 
 EM_DATA = "/minol.com~kundenportal~em~web/rest/EMData"
 
-# Preferred view first; accounts differ in which ones they offer.
-VIEWS = {
-    Kind.HEATING: ("HEIZUNG", ("100EHRAUM", "100KWHRAUM", "100EH", "100KWH")),
-    Kind.HOT_WATER: ("WARMWASSER", ("200RAUM", "200")),
-    Kind.COLD_WATER: ("KALTWASSER", ("300RAUM", "300")),
-}
 
-# Comparison values: which one to ask for, and the views that offer it.
-REFERENCES = {
-    Kind.HEATING: ("DIN_AVG", ("100EH", "100KWH")),
-    Kind.HOT_WATER: ("DIN_AVG", ("200",)),
-    Kind.COLD_WATER: ("UPPER_LEVEL", ("300",)),
+@dataclass(frozen=True)
+class Query:
+    """What to ask the portal for."""
+
+    cons_type: str
+    # Preferred view first; accounts differ in which ones they offer.
+    views: tuple[str, ...]
+    # Comparison values: which one to ask for, and the views that offer it.
+    reference: str
+    reference_views: tuple[str, ...]
+
+
+QUERIES = {
+    Kind.HEATING: Query(
+        "HEIZUNG", ("100EHRAUM", "100KWHRAUM", "100EH", "100KWH"), "DIN_AVG", ("100EH", "100KWH")
+    ),
+    Kind.HOT_WATER: Query("WARMWASSER", ("200RAUM", "200"), "DIN_AVG", ("200",)),
+    Kind.COLD_WATER: Query("KALTWASSER", ("300RAUM", "300"), "UPPER_LEVEL", ("300",)),
 }
 
 
@@ -111,15 +118,16 @@ class PortalClient:
             "timelineEndTxt": f"{end[4:]}.{end[:4]}",
         }
         result = []
-        for kind, (cons_type, candidates) in VIEWS.items():
-            view = next((key for key in candidates if key in offered), None)
+        for kind, query in QUERIES.items():
+            view = next((key for key in query.views if key in offered), None)
             if view is None:
                 continue
             for in_kwh in (True, False) if kind is Kind.HOT_WATER else (kind is Kind.HEATING,):
                 data = await self._call(
                     "POST",
                     "readData",
-                    selection | {"consType": cons_type, "dlgKey": view, "valuesInKWH": in_kwh},
+                    selection
+                    | {"consType": query.cons_type, "dlgKey": view, "valuesInKWH": in_kwh},
                 )
                 parsed = parse_consumption(kind, view, data)
                 if parsed is None:
@@ -127,7 +135,7 @@ class PortalClient:
                 # Water volume is compared for cold water only, hot water as energy.
                 if not (kind is Kind.HOT_WATER and not in_kwh):
                     reference = await self._reference(
-                        kind, parsed.unit, offered, selection | {"consType": cons_type}
+                        kind, parsed.unit, offered, selection | {"consType": query.cons_type}
                     )
                     parsed = replace(parsed, reference=reference)
                 result.append(parsed)
@@ -137,13 +145,13 @@ class PortalClient:
         self, kind: Kind, unit: str, offered: set[str], selection: dict
     ) -> dict[str, float]:
         """Comparison values. A nice extra, so problems must not block the consumption."""
-        ref_object, candidates = REFERENCES[kind]
-        view = next((key for key in candidates if key in offered), None)
+        query = QUERIES[kind]
+        view = next((key for key in query.reference_views if key in offered), None)
         if view is None:
             return {}
         try:
             data = await self._call(
-                "POST", "readData", selection | {"dlgKey": view, "refObject": ref_object}
+                "POST", "readData", selection | {"dlgKey": view, "refObject": query.reference}
             )
             return parse_reference(unit, data)
         except MinolProtocolError as err:

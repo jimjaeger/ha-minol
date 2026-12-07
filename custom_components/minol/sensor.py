@@ -14,12 +14,11 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, PORTAL_URL
+from .const import DOMAIN
 from .coordinator import MinolConfigEntry, MinolCoordinator
 from .models import Consumption, Kind, Meter, MonthlyValue
-from .statistics import UNITS
-
-DEVICE_CLASSES = {"KWH": SensorDeviceClass.ENERGY, "M3": SensorDeviceClass.WATER}
+from .portal import PORTAL
+from .units import get_unit
 
 # Minol's status -> attribute value with a translation
 STATUS = {
@@ -111,7 +110,7 @@ class FlatSensor(MinolSensor):
             name="Minol",
             manufacturer="Minol",
             entry_type=DeviceEntryType.SERVICE,
-            configuration_url=PORTAL_URL,
+            configuration_url=PORTAL,
         )
 
 
@@ -133,9 +132,10 @@ class MonthSensor(FlatSensor):
             else:
                 self._attr_translation_key += "_room"
                 self._attr_translation_placeholders = {"room": room}
-        self._attr_device_class = DEVICE_CLASSES.get(item.unit)
-        self._attr_native_unit_of_measurement = UNITS.get(item.unit, (item.unit, None))[0]
-        self._attr_suggested_display_precision = 1 if item.unit == "KWH" else 2
+        unit = get_unit(item.unit)
+        self._attr_device_class = unit.device_class
+        self._attr_native_unit_of_measurement = unit.name
+        self._attr_suggested_display_precision = unit.precision
 
     @property
     def _latest(self) -> MonthlyValue | None:

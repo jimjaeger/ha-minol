@@ -15,10 +15,11 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .const import CONF_USER_NUMBER, DOMAIN, PORTAL_URL
+from .const import CONF_USER_NUMBER, DOMAIN
 from .coordinator import create_client, login_locks
 from .errors import MinolAuthError, MinolConnectionError, MinolError
 from .models import Tenant
+from .portal import PORTAL
 
 PASSWORD = TextSelector(
     TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
@@ -63,7 +64,7 @@ class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
                 USER_SCHEMA, {CONF_EMAIL: self._credentials.get(CONF_EMAIL)}
             ),
             errors=errors,
-            description_placeholders={"portal_url": PORTAL_URL},
+            description_placeholders={"portal_url": PORTAL},
         )
 
     async def async_step_flat(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

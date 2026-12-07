@@ -16,22 +16,17 @@ from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     statistics_during_period,
 )
-from homeassistant.const import UnitOfEnergy, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .models import Consumption, MonthlyValue
+from .units import get_unit
 
 # Not Home Assistant's: changing that would add every month a second time.
 TIME_ZONE = ZoneInfo("Europe/Berlin")
 
-# Minol's unit -> unit and unit class in Home Assistant
-UNITS = {
-    "KWH": (UnitOfEnergy.KILO_WATT_HOUR, "energy"),
-    "M3": (UnitOfVolume.CUBIC_METERS, "volume"),
-}
 NAMES = {
     "de": {
         "heating_energy": "Heizung",
@@ -84,7 +79,7 @@ async def _async_import(
         total = round(total + values[start], 3)
         rows.append(StatisticData(start=start, state=values[start], sum=total))
 
-    ha_unit, unit_class = UNITS.get(unit, (unit, None))
+    ha_unit = get_unit(unit)
     async_add_external_statistics(
         hass,
         StatisticMetaData(
@@ -93,8 +88,8 @@ async def _async_import(
             name=name,
             source=DOMAIN,
             statistic_id=statistic_id,
-            unit_class=unit_class,
-            unit_of_measurement=ha_unit,
+            unit_class=ha_unit.statistics_class,
+            unit_of_measurement=ha_unit.name,
         ),
         rows,
     )

@@ -29,6 +29,7 @@ Everything is in `custom_components/minol/`:
 | `errors.py` | Error classes |
 | `coordinator.py` | Regular fetching |
 | `sensor.py` | Sensors and devices |
+| `units.py` | Minol's units in Home Assistant |
 | `statistics.py` | Import of the monthly history |
 | `diagnostics.py` | Diagnostics download |
 | `config_flow.py` | Setup and renewed login |

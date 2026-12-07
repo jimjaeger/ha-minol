@@ -24,8 +24,10 @@ _LOGGER = logging.getLogger(__name__)
 # would otherwise log in every few minutes and might get the account locked.
 LOGIN_LOCKS: HassKey[dict[str, datetime]] = HassKey(f"{DOMAIN}_login_locks")
 
+UPDATE_INTERVAL = timedelta(hours=12)
+
 # Must end before the next regular fetch.
-LOCK = timedelta(hours=11)
+LOCK = UPDATE_INTERVAL - timedelta(hours=1)
 LOCK_CONNECTION = timedelta(hours=1)
 
 type MinolConfigEntry = ConfigEntry[MinolCoordinator]
@@ -50,7 +52,7 @@ class MinolCoordinator(DataUpdateCoordinator[list[Consumption]]):
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=timedelta(hours=12),
+            update_interval=UPDATE_INTERVAL,
         )
         self.user_number: str = entry.data[CONF_USER_NUMBER]
         self._account: str = entry.data[CONF_EMAIL].lower()
