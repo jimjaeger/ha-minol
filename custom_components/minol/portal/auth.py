@@ -74,9 +74,8 @@ async def open_login(http: PortalHttp) -> Reply:
     return reply
 
 
-async def login(http: PortalHttp, email: str, password: str) -> None:
+async def login(http: PortalHttp, page: LoginPage, email: str, password: str) -> None:
     """Log in. Afterwards the session's cookie jar holds the SAP ticket."""
-    page = parse_login_page((await open_login(http)).text)
     base = http.identity + page.tenant
 
     reply = await http.request(

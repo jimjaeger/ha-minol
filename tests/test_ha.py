@@ -527,3 +527,59 @@ async def test_which_statistics_exist(hass, client):
         f"{HEATING_ID}_kuche": "Minol Weg 1 Heizung Küche",
         f"minol:{NUMBER}_hot_water_volume": "Minol Weg 1 Warmwasser",
     }
+
+
+def fail_after_login(client, error):
+    def consumption(user_number):
+        client.password_sent = True
+        raise error
+
+    client.consumption.side_effect = consumption
+
+
+async def reload(hass, entry):
+    """What Home Assistant does again and again after a failed setup."""
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("error", "hours"), [(MinolProtocolError("x"), 11), (MinolConnectionError("x"), 1)]
+)
+async def test_failure_after_login_pauses_logins(hass, client, freezer, error, hours):
+    fail_after_login(client, error)
+    entry = await set_up(hass)
+    freezer.tick(timedelta(hours=hours, minutes=-1))
+    await reload(hass, entry)
+    assert client.consumption.call_count == 1
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    client.consumption.side_effect = None
+    freezer.tick(timedelta(minutes=2))
+    await reload(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_failure_before_login_does_not_pause(hass, client):
+    client.consumption.side_effect = MinolProtocolError("x")
+    entry = await set_up(hass)
+    await reload(hass, entry)
+    assert client.consumption.call_count == 2
+
+
+async def test_pause_applies_to_all_flats_until_login_succeeds(hass, client):
+    fail_after_login(client, MinolProtocolError("x"))
+    first = await set_up(hass)
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="000000000002",
+        data={**LOGIN, "email": "ME@example.com", "user_number": "000000000002"},
+    )
+    second.add_to_hass(hass)
+    await hass.config_entries.async_setup(second.entry_id)
+    assert client.consumption.call_count == 1
+
+    client.consumption.side_effect = None
+    assert (await start(hass))["reason"] == "already_configured"
+    await reload(hass, first)
+    assert first.state is ConfigEntryState.LOADED

@@ -16,7 +16,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import CONF_USER_NUMBER, DOMAIN, PORTAL_URL
-from .coordinator import create_client
+from .coordinator import create_client, login_locks
 from .errors import MinolAuthError, MinolConnectionError, MinolError
 from .models import Tenant
 
@@ -43,6 +43,7 @@ class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
             return "cannot_connect"
         except MinolError:
             return "unexpected_answer"
+        login_locks(self.hass).pop(email.lower(), None)
         return None if self._tenants else "no_flat"
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -216,9 +216,27 @@ def test_permanently_rejected_session_stops():
     async def test(client):
         with pytest.raises(MinolProtocolError):
             await client.tenants()
+        assert client.password_sent
 
     with_client(portal, test)
-    assert portal.logins == 2
+    assert portal.logins == 1  # another login would not help
+
+
+def test_unreadable_login_page_sends_no_password():
+    portal = FakePortal()
+
+    async def login_page(request):
+        return web.Response(text="maintenance", content_type="text/html")
+
+    portal.login_page = login_page
+
+    async def test(client):
+        with pytest.raises(MinolProtocolError):
+            await client.tenants()
+        assert not client.password_sent
+
+    with_client(portal, test)
+    assert portal.logins == 0
 
 
 def test_wrong_password_is_not_retried():

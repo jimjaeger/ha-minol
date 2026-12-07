@@ -9,7 +9,7 @@ import aiohttp
 
 from ..errors import MinolProtocolError
 from ..models import Consumption, Kind, Meter, MonthlyValue, Tenant
-from .auth import login
+from .auth import login, open_login, parse_login_page
 from .http import IDENTITY, PORTAL, REDIRECTS, PortalHttp
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +56,8 @@ class PortalClient:
         self._email = email
         self._password = password
         self._logged_in = False
+        # Set with every login attempt. The caller may reset it.
+        self.password_sent = False
         # What the portal offered last, for diagnostics
         self.views: list[str] = []
         self.months: list[str] = []
@@ -146,16 +148,24 @@ class PortalClient:
             _LOGGER.warning("No comparison values for %s: %s", kind, err)
             return {}
 
+    async def _log_in(self) -> None:
+        self._http.session.cookie_jar.clear()
+        page = parse_login_page((await open_login(self._http)).text)
+        self.password_sent = True
+        await login(self._http, page, self._email, self._password)
+        self._logged_in = True
+
     async def _call(self, method: str, name: str, body: dict | None = None) -> Any:
-        for attempt in range(2):
-            if not self._logged_in:
-                self._http.session.cookie_jar.clear()
-                await login(self._http, self._email, self._password)
-                self._logged_in = True
+        for _ in range(2):
+            fresh = not self._logged_in
+            if fresh:
+                await self._log_in()
             try:
                 return await self._call_once(method, name, body)
             except _SessionExpired:
                 self._logged_in = False
+                if fresh:  # another login would not help
+                    break
         raise MinolProtocolError("Portal rejected a fresh session")
 
     async def _call_once(self, method: str, name: str, body: dict | None) -> Any:
