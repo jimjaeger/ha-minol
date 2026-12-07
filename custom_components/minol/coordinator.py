@@ -73,6 +73,11 @@ class MinolCoordinator(DataUpdateCoordinator[list[Consumption]]):
                 locks[self._account] = dt_util.utcnow() + lock
             raise UpdateFailed(str(err)) from err
         locks.pop(self._account, None)
-        await async_import_statistics(self.hass, self.config_entry.title, self.user_number, data)
+        try:
+            await async_import_statistics(
+                self.hass, self.config_entry.title, self.user_number, data
+            )
+        except Exception:  # sensors must not depend on the recorder
+            _LOGGER.exception("Importing statistics failed, will retry with the next fetch")
         self.last_fetch = dt_util.utcnow()
         return data

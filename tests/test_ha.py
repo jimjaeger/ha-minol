@@ -637,3 +637,17 @@ async def test_no_comparison_for_a_partial_month(hass, client):
     client.consumption.return_value = [replace(heating(bath, kitchen), reference={"202606": 20.0})]
     await refresh(hass, entry)
     assert float(comparison(hass).state) == -75.0
+
+
+async def test_sensors_work_without_statistics(hass, client, caplog):
+    with patch(
+        "custom_components.minol.coordinator.async_import_statistics", side_effect=RuntimeError
+    ):
+        entry = await set_up(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert float(state(hass, f"{NUMBER}_heating_energy").state) == 5.0
+    assert "Importing statistics failed" in caplog.text
+    assert await rows(hass) == []
+
+    await refresh(hass, entry)
+    assert len(await rows(hass)) == 2
