@@ -38,6 +38,7 @@ Minol provides **monthly values only**. Daily values or leak warnings are not po
 
 1. Settings → Devices & services → Add integration → **Minol**.
 2. Enter the e-mail address and password of your Minol customer portal account.
+3. If the account has several flats, select one. Add the others the same way.
 
 Home Assistant then asks for the areas of the devices. This is optional.
 
@@ -88,6 +89,13 @@ The IDs of rooms end with the room names used by Minol. You can find your statis
 | Any other error | Search for `minol` under Settings → System → Logs. The integration also offers a diagnostics download without personal data |
 
 Home Assistant stores your password unencrypted in its configuration, and therefore also in backups.
+
+## Removal
+
+1. Settings → Devices & services → Minol → three-dot menu → Delete.
+2. Remove Minol in HACS, or delete the folder `custom_components/minol`. Then restart Home Assistant.
+
+The monthly statistics (`minol:…`, see Developer tools → Statistics) stay in the database. They are kept if you set Minol up again later.
 
 ## More documentation
 

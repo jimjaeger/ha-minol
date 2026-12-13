@@ -60,6 +60,9 @@ class FakePortal:
         self.dashboard = {"dashboard": [dashboard(), dashboard("WARMWASSER", 5.0, 95.0)]}
         self.dashboard_status = 200
         self.month = "202512"
+        self.expired_status = 200  # how an expired session is answered
+        self.redirect_to_ticket = False
+        self.answers = {}  # name of an EM_DATA call -> function returning the response
 
     async def __aenter__(self):
         portal, identity = web.Application(), web.Application()
@@ -67,6 +70,7 @@ class FakePortal:
         portal.router.add_get("/minol.com~kundenportal~login~saml/", self.to_identity)
         portal.router.add_post("/saml2/sp/acs", self.assertion)
         portal.router.add_post("/second", self.ticket)
+        portal.router.add_get("/second", self.ticket)
         portal.router.add_route("*", EM_DATA + "/{name}", self.data)
         identity.router.add_get("/login", self.login_page)
         identity.router.add_post(TENANT + "/SelfAsserted", self.credentials)
@@ -116,6 +120,8 @@ class FakePortal:
 
     async def assertion(self, request):
         assert (await request.post())["SAMLResponse"] == "a+b"
+        if self.redirect_to_ticket:
+            return web.Response(status=303, headers={"Location": "/second"})
         return web.Response(
             text='<form action="/second"><input name="x" value="1"></form>',
             content_type="text/html",
@@ -129,8 +135,12 @@ class FakePortal:
 
     async def data(self, request):
         if self.always_expired or request.cookies.get("MYSAPSSO2") != self.valid_ticket:
-            return web.Response(text="<html>login</html>", content_type="text/html")
+            if self.expired_status == 200:
+                return web.Response(text="<html>login</html>", content_type="text/html")
+            return web.Response(status=self.expired_status, headers={"Location": "/"})
         name = request.match_info["name"]
+        if name in self.answers:
+            return self.answers[name]()
         if name == "getUserTenants":
             return web.json_response([{"userNumber": "000000000001", "addrStreet": "Street"}])
         body = await request.json()
@@ -264,8 +274,10 @@ def test_comparison_values():
     assert parse_reference("KWH", {"table": [], "chart": []}) == {}
 
 
-def test_expired_session_logs_in_again():
+@pytest.mark.parametrize("status", [200, 302, 401])
+def test_expired_session_logs_in_again(status):
     portal = FakePortal()
+    portal.expired_status = status
 
     async def test(client):
         await client.tenants()
@@ -452,3 +464,123 @@ def test_unexpected_period():
 def test_invalid_redirect():
     with pytest.raises(MinolProtocolError):
         join_url("https://webservices.minol.com/", "https://[bad/")
+
+
+def test_redirect_after_login_form():
+    portal = FakePortal()
+    portal.redirect_to_ticket = True
+
+    async def test(client):
+        assert len(await client.tenants()) == 1
+
+    with_client(portal, test)
+
+
+def fails(portal, error=MinolProtocolError, call=lambda client: client.tenants()):
+    async def test(client):
+        with pytest.raises(error):
+            await call(client)
+
+    with_client(portal, test)
+
+
+def test_login_page_missing():
+    portal = FakePortal()
+
+    async def to_identity(request):
+        return web.Response(status=404)
+
+    portal.to_identity = to_identity
+    fails(portal)
+    assert portal.logins == 0
+
+
+def test_login_answer_is_not_json():
+    portal = FakePortal()
+
+    async def credentials(request):
+        return web.Response(text="maintenance")
+
+    portal.credentials = credentials
+    fails(portal)
+
+
+def test_no_saml_response_after_login():
+    portal = FakePortal()
+
+    async def confirmed(request):
+        return web.Response(text="<html>please confirm</html>", content_type="text/html")
+
+    portal.confirmed = confirmed
+    fails(portal)
+
+
+def test_no_session_after_login():
+    portal = FakePortal()
+
+    async def assertion(request):
+        return web.Response(text="no form", content_type="text/html")
+
+    portal.assertion = assertion
+    fails(portal)
+
+
+def test_redirect_loop():
+    portal = FakePortal()
+
+    async def start(request):
+        return web.Response(status=302, headers={"Location": "/"})
+
+    portal.start = start
+    fails(portal)
+
+
+def test_portal_unreachable():
+    async def run():
+        async with aiohttp.ClientSession() as session:
+            http = PortalHttp(session, portal="http://127.0.0.1:1")
+            with pytest.raises(MinolConnectionError) as error:
+                await http.get("http://127.0.0.1:1/")
+            assert "127.0.0.1" not in str(error.value)  # may contain login tokens
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("name", "answer"),
+    [
+        ("getUserTenants", lambda: web.json_response([{"addrStreet": "Street"}])),
+        ("getUserTenants", lambda: web.Response(status=404)),
+        ("getUserTenants", lambda: web.Response(text="no json", content_type="text/plain")),
+    ],
+)
+def test_unexpected_tenants(name, answer):
+    portal = FakePortal()
+    portal.answers[name] = answer
+    fails(portal)
+
+
+def test_unexpected_layer_info():
+    portal = FakePortal()
+    portal.answers["getLayerInfo"] = lambda: web.json_response({"oops": 1})
+    fails(portal, call=lambda client: client.consumption("000000000001"))
+
+
+def test_no_months():
+    portal = FakePortal()
+    portal.answers["getLayerInfo"] = lambda: web.json_response({"periods": [], "views": []})
+
+    async def test(client):
+        assert await client.consumption("000000000001") == []
+
+    with_client(portal, test)
+
+
+def test_kind_without_meters_is_skipped():
+    portal = FakePortal()
+    portal.answers["readData"] = lambda: web.json_response({"table": [], "chart": []})
+
+    async def test(client):
+        assert await client.consumption("000000000001") == []
+
+    with_client(portal, test)

@@ -39,4 +39,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv run --frozen ${{ matrix.groups }} pytest
+      - run: uv run --frozen ${{ matrix.groups }} pytest --cov --cov-report=
+        env:
+          COVERAGE_FILE: .coverage.${{ matrix.name }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.name }}
+          path: .coverage.${{ matrix.name }}
+          include-hidden-files: true
+
+  # The quality scale asks for more than 95 % in every module, across both test groups.
+  coverage:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - run: |
+          uv run --frozen coverage combine .coverage.portal .coverage.home-assistant
+          uv run --frozen coverage report
+          uv run --frozen coverage json -o coverage.json
+          uv run --frozen scripts/check_coverage.py coverage.json

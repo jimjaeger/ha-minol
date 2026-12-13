@@ -267,6 +267,29 @@ async def test_rejected_password_asks_again(hass, client):
     assert entry.state is ConfigEntryState.LOADED
 
 
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        (MinolAuthError("x"), "invalid_auth"),
+        (MinolConnectionError("x"), "cannot_connect"),
+        (MinolProtocolError("x"), "unexpected_answer"),
+    ],
+)
+async def test_reauth_error_then_success(hass, client, error, key):
+    entry = await set_up(hass)
+    result = await entry.start_reauth_flow(hass)
+    client.tenants.side_effect = error
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"password": "new"})
+    assert result["errors"] == {"base": key}
+    assert entry.data["password"] == "old"
+
+    client.tenants.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"password": "new"})
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert entry.data["password"] == "new"
+
+
 async def start(hass):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     return await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
@@ -312,7 +335,24 @@ async def test_flow_error_then_success(hass, client, error, key):
 
 async def test_flow_no_flat(hass, client):
     client.tenants.return_value = []
-    assert (await start(hass))["errors"] == {"base": "no_flat"}
+    result = await start(hass)
+    assert result["errors"] == {"base": "no_flat"}
+    client.tenants.return_value = [Tenant(NUMBER, "Street 1")]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+
+
+async def test_flow_flat_already_configured(hass, client):
+    await set_up(hass)
+    client.tenants.return_value = [Tenant(NUMBER, "Street 1"), Tenant("000000000002", "Street 2")]
+    result = await start(hass)
+    assert result["step_id"] == "flat"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"user_number": NUMBER}
+    )
+    assert result["type"] == "abort"
+    assert result["reason"] == "already_configured"
 
 
 def comparison(hass):
@@ -434,6 +474,12 @@ async def test_last_fetch(hass, client, freezer):
     client.consumption.side_effect = None
     await refresh(hass, entry)
     assert last_fetch() > first
+
+
+async def test_diagnostics_before_setup(hass):
+    entry = MockConfigEntry(domain=DOMAIN, data={**LOGIN, "user_number": NUMBER})
+    entry.add_to_hass(hass)
+    assert await async_get_config_entry_diagnostics(hass, entry) == {"state": "not_loaded"}
 
 
 async def test_diagnostics(hass, client):

@@ -20,6 +20,9 @@ from .models import Consumption, Kind, Meter, MonthlyValue, PropertyShare
 from .portal import PORTAL
 from .units import get_unit
 
+# The coordinator fetches for all sensors at once.
+PARALLEL_UPDATES = 0
+
 # Minol's status -> attribute value with a translation
 STATUS = {
     None: "complete",

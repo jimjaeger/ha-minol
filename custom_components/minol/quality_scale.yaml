@@ -1,0 +1,121 @@
+# Home Assistant integration quality scale:
+# https://contributors.home-assistant.io/core/quality-scale/
+# hassfest checks this file for core integrations only; here it is a checklist.
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration provides no actions.
+  appropriate-polling:
+    status: done
+    comment: Every 12 hours. Minol provides monthly values only.
+  brands:
+    status: done
+    comment: Icons in the folder brand.
+  common-modules:
+    status: todo
+    comment: The coordinator is in coordinator.py, but the base entity is still in sensor.py.
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: done
+    comment: No requirements. The portal client is part of the integration and uses aiohttp.
+  docs-actions:
+    status: exempt
+    comment: The integration provides no actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: Entities subscribe to no events. They get their data from the coordinator.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry:
+    status: done
+    comment: The unique ID is Minol's user number of the flat.
+
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: The integration provides no actions.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration has no options flow.
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: The coordinator makes entities unavailable. "Last fetch" stays available on purpose.
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: The coordinator logs once when fetching fails and once when it works again.
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage:
+    status: done
+    comment: Checked per module in CI by scripts/check_coverage.py.
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: Cloud service, nothing to discover.
+  discovery-update-info:
+    status: exempt
+    comment: Cloud service, nothing to discover.
+  docs-data-update:
+    status: done
+    comment: docs/implementation.md and docs/notifications.md
+  docs-examples:
+    status: done
+    comment: docs/notifications.md, charts in the README
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: todo
+    comment: List the kinds of meters (heat cost allocators, water meters) in the README.
+  docs-supported-functions:
+    status: done
+    comment: README and the sensor table in docs/implementation.md
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices: done
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: todo
+    comment: Decide whether readings, factors and comparisons should be disabled by default.
+  entity-translations: done
+  exception-translations:
+    status: todo
+    comment: UpdateFailed and ConfigEntryAuthFailed use the error message, not a translation key.
+  icon-translations: done
+  reconfiguration-flow:
+    status: todo
+    comment: No reconfigure step yet, e.g. to change the e-mail address.
+  repair-issues:
+    status: todo
+    comment: Consider a repair issue while logins are paused after an error.
+  stale-devices:
+    status: todo
+    comment: Replaced meters stay as devices. Add async_remove_config_entry_device.
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: done
+    comment: Uses async_create_clientsession with its own cookie jar, which the login needs.
+  strict-typing:
+    status: todo
+    comment: No mypy check yet.

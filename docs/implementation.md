@@ -205,9 +205,11 @@ export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv   # separate from the Windo
 uv run --group ha pytest
 ```
 
-The two groups run separately because the Home Assistant test package blocks network access. Currently 57 portal tests and 50 Home Assistant tests pass (with 2026.10.4).
+The two groups run separately because the Home Assistant test package blocks network access. Currently 72 portal tests and 55 Home Assistant tests pass (with 2026.10.4).
 
-**Automatic checks:** On GitHub, `.github/workflows/checks.yml` runs both test groups, hassfest and the HACS check.
+**Coverage:** The [quality scale](https://contributors.home-assistant.io/core/quality-scale/) asks for more than 95 % in every module. Neither group reaches that alone, so `scripts/check_coverage.py` checks the combined data; its docstring lists the commands. `quality_scale.yaml` records the state of every rule.
+
+**Automatic checks:** On GitHub, `.github/workflows/checks.yml` runs both test groups, the coverage check, hassfest and the HACS check.
 
 **Language:** Code and documentation are in English. German remains in `translations/de.json` and in the statistic names in `statistics.py`, because Home Assistant shows them to German users, and in terms defined by the portal.
 
