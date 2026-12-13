@@ -1,6 +1,6 @@
 [project]
 name = "minol-ha"
-version = "0.5.1"
+version = "0.6.0"
 description = "Home Assistant integration for the Minol customer portal"
 requires-python = ">=3.14.2"
 dependencies = ["aiohttp>=3.13"]
@@ -8,7 +8,10 @@ dependencies = ["aiohttp>=3.13"]
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "pytest-cov"]
 # Linux/WSL only: uv run --group ha pytest
-ha = ["pytest-homeassistant-custom-component; sys_platform == 'linux'"]
+ha = [
+    "pytest-homeassistant-custom-component; sys_platform == 'linux'",
+    "mypy; sys_platform == 'linux'",
+]
 
 [tool.uv]
 package = false
@@ -22,3 +25,11 @@ asyncio_mode = "auto"
 source = ["custom_components/minol"]
 # The two test groups run separately, see scripts/check_coverage.py
 relative_files = true
+
+# As strict as Home Assistant checks the integrations in .strict-typing
+[tool.mypy]
+files = ["custom_components/minol"]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]

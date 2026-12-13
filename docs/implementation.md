@@ -116,7 +116,7 @@ For any flag, the integration sets the attribute `provisional`.
 | Report month | "Minol" | Latest month with at least one value, e.g. `2026-11` |
 | Last fetch | "Minol" | Last successful fetch; stays visible after errors |
 | Reading | One device per meter | Latest reading; without a unit for heat cost allocators |
-| Evaluation factor | Heat cost allocator | Weighs the units by radiator, already included in the kWh values |
+| Evaluation factor | Heat cost allocator | Weighs the units by radiator, already included in the kWh values. Disabled by default |
 
 Consumption and comparison sensors have these attributes:
 
@@ -162,7 +162,7 @@ This way corrections are applied, and months that the portal no longer offers ar
 | `MinolConnectionError` | Network or server | Tries again with the next fetch |
 | `MinolProtocolError` | Unexpected answer, e.g. after a change of the portal | Tries again with the next fetch |
 
-**Login lock:** If the setup itself fails, Home Assistant tries again every few minutes. To keep this from getting the account locked, the integration pauses after an error if it had sent the password: 1 hour after a `MinolConnectionError`, 11 hours after a `MinolProtocolError`. The lock applies to all flats of the account. A restart or a successful login in the setup dialog ends it.
+**Login lock:** If the setup itself fails, Home Assistant tries again every few minutes. To keep this from getting the account locked, the integration pauses after an error if it had sent the password: 1 hour after a `MinolConnectionError`, 11 hours after a `MinolProtocolError`. The lock applies to all flats of the account. A restart or a successful login in the setup dialog ends it. While it lasts, a repair issue explains it; like the lock, the issue is not stored and ends with a restart.
 
 ### Notifications
 
@@ -205,11 +205,13 @@ export UV_PROJECT_ENVIRONMENT=~/.cache/minol-ha-venv   # separate from the Windo
 uv run --group ha pytest
 ```
 
-The two groups run separately because the Home Assistant test package blocks network access. Currently 72 portal tests and 55 Home Assistant tests pass (with 2026.10.4).
+The two groups run separately because the Home Assistant test package blocks network access. Currently 72 portal tests and 60 Home Assistant tests pass (with 2026.10.4).
+
+**Types:** `uv run --group ha mypy` (Linux or WSL) checks the integration with strict settings, like Home Assistant does for the integrations in its `.strict-typing`.
 
 **Coverage:** The [quality scale](https://contributors.home-assistant.io/core/quality-scale/) asks for more than 95 % in every module. Neither group reaches that alone, so `scripts/check_coverage.py` checks the combined data; its docstring lists the commands. `quality_scale.yaml` records the state of every rule.
 
-**Automatic checks:** On GitHub, `.github/workflows/checks.yml` runs both test groups, the coverage check, hassfest and the HACS check.
+**Automatic checks:** On GitHub, `.github/workflows/checks.yml` runs both test groups, mypy, the coverage check, hassfest and the HACS check.
 
 **Language:** Code and documentation are in English. German remains in `translations/de.json` and in the statistic names in `statistics.py`, because Home Assistant shows them to German users, and in terms defined by the portal.
 

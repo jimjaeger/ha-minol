@@ -32,6 +32,18 @@
         "data_description": {
           "password": "Your current password for the Minol customer portal."
         }
+      },
+      "reconfigure": {
+        "title": "Change the login",
+        "description": "Enter the new login for the Minol customer portal. The flat stays the same.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "The address you now use to log in to the Minol customer portal.",
+          "password": "Your password for the Minol customer portal."
+        }
       }
     },
     "error": {
@@ -42,7 +54,9 @@
     },
     "abort": {
       "already_configured": "This flat is already set up.",
-      "reauth_successful": "Login successful."
+      "reauth_successful": "Login successful.",
+      "reconfigure_successful": "The login has been changed.",
+      "other_account": "This account has no access to the flat of this entry. Add the flat as a new entry instead."
     },
     "create_entry": {
       "default": "Minol is set up. The device \"Minol\" shows the consumption of your flat, the other devices show consumption and reading of each meter. Assigning areas is optional.\n\n**Tip:** Add Minol under Settings → Dashboards → Energy (water under \"Water\", heating under \"Gas\"). The year view then shows all months."
@@ -574,6 +588,26 @@
       "factor": {
         "name": "Evaluation factor"
       }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Minol rejected the email or password."
+    },
+    "cannot_connect": {
+      "message": "Minol cannot be reached: {error}"
+    },
+    "unexpected_answer": {
+      "message": "Minol answered unexpectedly: {error}"
+    },
+    "paused": {
+      "message": "Paused until {until}, so that Minol does not lock the account."
+    }
+  },
+  "issues": {
+    "logins_paused": {
+      "title": "Minol logins paused",
+      "description": "Fetching from Minol for {email} failed after a login. To keep Minol from locking the account, Home Assistant does not log in again until {until}.\n\nYou do not need to do anything. To end the pause earlier, restart Home Assistant. Details are in the log under Settings → System → Logs."
     }
   }
 }

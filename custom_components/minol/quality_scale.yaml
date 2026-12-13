@@ -12,9 +12,7 @@ rules:
   brands:
     status: done
     comment: Icons in the folder brand.
-  common-modules:
-    status: todo
-    comment: The coordinator is in coordinator.py, but the base entity is still in sensor.py.
+  common-modules: done
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency:
@@ -82,9 +80,7 @@ rules:
     status: done
     comment: docs/notifications.md, charts in the README
   docs-known-limitations: done
-  docs-supported-devices:
-    status: todo
-    comment: List the kinds of meters (heat cost allocators, water meters) in the README.
+  docs-supported-devices: done
   docs-supported-functions:
     status: done
     comment: README and the sensor table in docs/implementation.md
@@ -94,22 +90,22 @@ rules:
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default:
-    status: todo
-    comment: Decide whether readings, factors and comparisons should be disabled by default.
+    status: done
+    comment: The evaluation factors are only needed to check the bill.
   entity-translations: done
-  exception-translations:
-    status: todo
-    comment: UpdateFailed and ConfigEntryAuthFailed use the error message, not a translation key.
+  exception-translations: done
   icon-translations: done
   reconfiguration-flow:
-    status: todo
-    comment: No reconfigure step yet, e.g. to change the e-mail address.
+    status: done
+    comment: Changes e-mail address and password. The flat stays the same.
   repair-issues:
-    status: todo
-    comment: Consider a repair issue while logins are paused after an error.
+    status: done
+    comment: Shows while logins are paused after an error. A wrong password starts reauth.
   stale-devices:
-    status: todo
-    comment: Replaced meters stay as devices. Add async_remove_config_entry_device.
+    status: done
+    comment: >-
+      Devices of meters without a reading can be deleted by the user. Not automatic, as the
+      portal may only miss the reading for a while.
 
   # Platinum
   async-dependency: done
@@ -117,5 +113,5 @@ rules:
     status: done
     comment: Uses async_create_clientsession with its own cookie jar, which the login needs.
   strict-typing:
-    status: todo
-    comment: No mypy check yet.
+    status: done
+    comment: mypy with strict settings in CI, see pyproject.toml. No requirements to type.

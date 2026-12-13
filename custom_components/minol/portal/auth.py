@@ -23,12 +23,12 @@ class _FormParser(HTMLParser):
         super().__init__()
         self.forms: list[tuple[str, dict[str, str]]] = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         if tag == "form":
             self.forms.append((attributes.get("action") or "", {}))
-        elif tag == "input" and self.forms and attributes.get("name"):
-            self.forms[-1][1][attributes["name"]] = attributes.get("value") or ""
+        elif tag == "input" and self.forms and (name := attributes.get("name")):
+            self.forms[-1][1][name] = attributes.get("value") or ""
 
 
 def parse_forms(html: str) -> list[tuple[str, dict[str, str]]]:
@@ -54,6 +54,8 @@ def parse_login_page(html: str) -> LoginPage:
     settings_start = re.search(r"\bSETTINGS\s*=\s*", html)
     login_field = re.search(r'"ID"\s*:\s*"(signInName|logonIdentifier|email)"', html)
     try:
+        if settings_start is None or login_field is None:
+            raise ValueError
         settings, _ = json.JSONDecoder().raw_decode(html, settings_start.end())
         return LoginPage(
             csrf=settings["csrf"],

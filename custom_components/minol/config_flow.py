@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-import voluptuous as vol
+import probatio
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.selector import (
@@ -16,7 +16,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import CONF_USER_NUMBER, DOMAIN
-from .coordinator import create_client, login_locks
+from .coordinator import create_client, end_pause
 from .errors import MinolAuthError, MinolConnectionError, MinolError
 from .models import Tenant
 from .portal import PORTAL
@@ -25,8 +25,10 @@ PASSWORD = TextSelector(
     TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
 )
 EMAIL = TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username"))
-USER_SCHEMA = vol.Schema({vol.Required(CONF_EMAIL): EMAIL, vol.Required(CONF_PASSWORD): PASSWORD})
-REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD})
+USER_SCHEMA = probatio.Schema(
+    {probatio.Required(CONF_EMAIL): EMAIL, probatio.Required(CONF_PASSWORD): PASSWORD}
+)
+REAUTH_SCHEMA = probatio.Schema({probatio.Required(CONF_PASSWORD): PASSWORD})
 
 
 class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -44,7 +46,7 @@ class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
             return "cannot_connect"
         except MinolError:
             return "unexpected_answer"
-        login_locks(self.hass).pop(email.lower(), None)
+        end_pause(self.hass, email)
         return None if self._tenants else "no_flat"
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -79,9 +81,9 @@ class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
         ]
         return self.async_show_form(
             step_id="flat",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_USER_NUMBER): SelectSelector(
+                    probatio.Required(CONF_USER_NUMBER): SelectSelector(
                         SelectSelectorConfig(options=options)
                     )
                 }
@@ -117,4 +119,29 @@ class MinolConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=REAUTH_SCHEMA,
             errors=errors,
             description_placeholders={"email": entry.data[CONF_EMAIL]},
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the login, e.g. after a new e-mail address. The flat stays the same."""
+        entry = self._get_reconfigure_entry()
+        errors = {}
+        if user_input is not None:
+            email = user_input[CONF_EMAIL].strip()
+            password = user_input[CONF_PASSWORD]
+            if error := await self._async_log_in(email, password):
+                errors["base"] = error
+            elif all(t.user_number != entry.data[CONF_USER_NUMBER] for t in self._tenants):
+                return self.async_abort(reason="other_account")
+            else:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_EMAIL: email, CONF_PASSWORD: password}
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                USER_SCHEMA, {CONF_EMAIL: entry.data[CONF_EMAIL]}
+            ),
+            errors=errors,
         )

@@ -6,7 +6,6 @@ Sensors cannot do this: they would book a month on the day it was fetched.
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.models import (
     StatisticData,
     StatisticMeanType,
@@ -18,6 +17,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 from homeassistant.util.unit_conversion import UnitlessRatioConverter

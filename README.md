@@ -19,6 +19,16 @@ This is a private project and not affiliated with Minol.
 
 Minol provides **monthly values only**. Daily values or leak warnings are not possible with them.
 
+## Supported meters
+
+Everything the [Minol customer portal](https://webservices.minol.com) shows for your flat:
+
+- **Heat cost allocators:** consumption in units or kWh, reading and evaluation factor. The factor sensors are disabled by default; enable them if you want to check your bill.
+- **Hot water meters:** volume, and energy if Minol calculates it.
+- **Cold water meters:** volume.
+
+Not supported: other Minol services, e.g. smoke detectors.
+
 ## Requirements
 
 - Home Assistant 2026.10 or later
@@ -43,6 +53,8 @@ Minol provides **monthly values only**. Daily values or leak warnings are not po
 Home Assistant then asks for the areas of the devices. This is optional.
 
 **Updating:** Update in HACS or replace the folder, then restart Home Assistant. There is no need to set it up again.
+
+**Changing the login:** Settings → Devices & services → Minol → three-dot menu → Reconfigure. A changed password is also asked for automatically.
 
 ## Energy dashboard
 
@@ -85,7 +97,8 @@ The IDs of rooms end with the room names used by Minol. You can find your statis
 | Login rejected | Check the login in a browser before you try again, so that Minol does not lock your account |
 | Values are "provisional" | Minol replaced values or did not receive all of them. Corrections are applied automatically |
 | No new values | Look at the sensor "Last fetch". If it is recent, Minol has nothing new yet |
-| "Paused until …" | After an error the integration waits up to 11 hours, so that Minol does not lock your account. Restarting Home Assistant ends the pause |
+| "Paused until …" | After an error the integration waits up to 11 hours, so that Minol does not lock your account. Settings → Repairs shows the pause. Restarting Home Assistant ends it |
+| A meter was replaced | The new meter gets a device of its own. Delete the old device on its page (three-dot menu) |
 | Any other error | Search for `minol` under Settings → System → Logs. The integration also offers a diagnostics download without personal data |
 
 Home Assistant stores your password unencrypted in its configuration, and therefore also in backups.

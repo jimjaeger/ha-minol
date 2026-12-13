@@ -12,10 +12,10 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfVolume
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import MinolConfigEntry, MinolCoordinator
+from .entity import MinolEntity
 from .models import Consumption, Kind, Meter, MonthlyValue, PropertyShare
 from .portal import PORTAL
 from .units import get_unit
@@ -46,7 +46,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    known: set[str] = set()
+    known: set[str | None] = set()
 
     @callback
     def add_new() -> None:
@@ -99,8 +99,8 @@ def meter_device(coordinator: MinolCoordinator, kind: Kind, meter: Meter) -> Dev
     )
 
 
-class MinolSensor(CoordinatorEntity[MinolCoordinator], SensorEntity):
-    _attr_has_entity_name = True
+class MinolSensor(MinolEntity, SensorEntity):
+    """Base of all sensors."""
 
 
 class FlatSensor(MinolSensor):
@@ -130,12 +130,12 @@ class MonthSensor(FlatSensor):
         self._key = item.key
         self._room = room
         if room is not None:
-            self._attr_unique_id += f"_{room}"
+            self._attr_unique_id = f"{coordinator.user_number}_{item.key}_{room}"
             if meter := room_meter(item, room):
-                self._attr_translation_key += "_meter"
+                self._attr_translation_key = f"{item.key}_meter"
                 self._attr_device_info = meter_device(coordinator, item.kind, meter)
             else:
-                self._attr_translation_key += "_room"
+                self._attr_translation_key = f"{item.key}_room"
                 self._attr_translation_placeholders = {"room": room}
         unit = get_unit(item.unit)
         self._attr_device_class = unit.device_class
@@ -293,10 +293,11 @@ class ReadingSensor(MeterSensor):
 
 
 class FactorSensor(MeterSensor):
-    """Factor of a heat cost allocator, for checking the annual bill."""
+    """Factor of a heat cost allocator, for checking the annual bill. Rarely needed."""
 
     _attr_translation_key = "factor"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
 
     def __init__(self, coordinator: MinolCoordinator, kind: Kind, meter: Meter) -> None:
         super().__init__(coordinator, kind, meter)

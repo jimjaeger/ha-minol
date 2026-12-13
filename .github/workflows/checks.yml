@@ -39,6 +39,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: mypy (strict)
+        if: matrix.name == 'home-assistant'
+        run: uv run --frozen ${{ matrix.groups }} mypy
       - run: uv run --frozen ${{ matrix.groups }} pytest --cov --cov-report=
         env:
           COVERAGE_FILE: .coverage.${{ matrix.name }}

@@ -1,5 +1,6 @@
 """HTTP access restricted to the portal and its identity provider."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urljoin
 
@@ -50,7 +51,15 @@ class PortalHttp:
     def on_portal(self, url: str) -> bool:
         return same_origin(url, self.portal)
 
-    async def request(self, method: str, url: str, **kwargs) -> Reply:
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        data: Mapping[str, str] | None = None,
+        json: Mapping[str, object] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> Reply:
         """Send one request without following redirects."""
         if not (self.on_portal(url) or same_origin(url, self.identity)):
             raise MinolProtocolError("Unexpected host in login flow")
@@ -61,7 +70,9 @@ class PortalHttp:
                 URL(url, encoded=True),
                 allow_redirects=False,
                 timeout=TIMEOUT,
-                **kwargs,
+                data=data,
+                json=json,
+                headers=headers,
             ) as response:
                 text = await response.text(errors="replace")
         except (aiohttp.ClientError, TimeoutError) as err:

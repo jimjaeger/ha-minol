@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -38,6 +39,31 @@ def login_locks(hass: HomeAssistant) -> dict[str, datetime]:
     return hass.data.setdefault(LOGIN_LOCKS, {})
 
 
+def local_time(time: datetime) -> str:
+    return dt_util.as_local(time).strftime("%Y-%m-%d %H:%M")
+
+
+def start_pause(hass: HomeAssistant, email: str, duration: timedelta) -> None:
+    """Pause the account's logins and tell the user why. Both end with a restart."""
+    until = dt_util.utcnow() + duration
+    login_locks(hass)[email.lower()] = until
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"logins_paused_{email.lower()}",
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="logins_paused",
+        translation_placeholders={"email": email, "until": local_time(until)},
+    )
+
+
+def end_pause(hass: HomeAssistant, email: str) -> None:
+    login_locks(hass).pop(email.lower(), None)
+    ir.async_delete_issue(hass, DOMAIN, f"logins_paused_{email.lower()}")
+
+
 def create_client(hass: HomeAssistant, email: str, password: str) -> PortalClient:
     session = async_create_clientsession(hass, cookie_jar=create_cookie_jar())
     return PortalClient(session, email, password)
@@ -55,26 +81,36 @@ class MinolCoordinator(DataUpdateCoordinator[list[Consumption]]):
             update_interval=UPDATE_INTERVAL,
         )
         self.user_number: str = entry.data[CONF_USER_NUMBER]
-        self._account: str = entry.data[CONF_EMAIL].lower()
+        self._email: str = entry.data[CONF_EMAIL]
         self.last_fetch: datetime | None = None
         self.client = create_client(hass, entry.data[CONF_EMAIL], entry.data[CONF_PASSWORD])
 
     async def _async_update_data(self) -> list[Consumption]:
-        locks = login_locks(self.hass)
-        until = locks.get(self._account)
+        until = login_locks(self.hass).get(self._email.lower())
         if until and dt_util.utcnow() < until:
-            raise UpdateFailed(f"Paused until {until.isoformat()} to protect the account")
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="paused",
+                translation_placeholders={"until": local_time(until)},
+            )
         self.client.password_sent = False
         try:
             data = await self.client.consumption(self.user_number)
         except MinolAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from err
         except MinolError as err:
+            connection = isinstance(err, MinolConnectionError)
             if self.client.password_sent:
-                lock = LOCK_CONNECTION if isinstance(err, MinolConnectionError) else LOCK
-                locks[self._account] = dt_util.utcnow() + lock
-            raise UpdateFailed(str(err)) from err
-        locks.pop(self._account, None)
+                start_pause(self.hass, self._email, LOCK_CONNECTION if connection else LOCK)
+            # The message never contains personal data, see portal/.
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect" if connection else "unexpected_answer",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        end_pause(self.hass, self._email)
         try:
             await async_import_statistics(
                 self.hass, self.config_entry.title, self.user_number, data

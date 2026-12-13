@@ -18,6 +18,9 @@ _LOGGER = logging.getLogger(__name__)
 
 EM_DATA = "/minol.com~kundenportal~em~web/rest/EMData"
 
+# Parameters of a portal query
+type Selection = dict[str, str | bool]
+
 
 @dataclass(frozen=True)
 class Query:
@@ -89,7 +92,7 @@ class PortalClient:
 
         Hot water appears twice: as energy (KWH) and as volume (M3).
         """
-        selection = {
+        selection: Selection = {
             "userNum": user_number,
             "layer": "NE",
             "scale": "CALMONTH",
@@ -148,7 +151,7 @@ class PortalClient:
             for item in result
         ]
 
-    async def _shares(self, selection: dict) -> dict[Kind, PropertyShare]:
+    async def _shares(self, selection: Selection) -> dict[Kind, PropertyShare]:
         """Shares of the property. A nice extra, so problems must not block the consumption."""
         try:
             data = await self._call(
@@ -163,7 +166,7 @@ class PortalClient:
             return {}
 
     async def _reference(
-        self, kind: Kind, unit: str, offered: set[str], selection: dict
+        self, kind: Kind, unit: str, offered: set[str], selection: Selection
     ) -> dict[str, float]:
         """Comparison values. A nice extra, so problems must not block the consumption."""
         query = QUERIES[kind]
@@ -186,7 +189,7 @@ class PortalClient:
         await login(self._http, page, self._email, self._password)
         self._logged_in = True
 
-    async def _call(self, method: str, name: str, body: dict | None = None) -> Any:
+    async def _call(self, method: str, name: str, body: Selection | None = None) -> Any:
         for _ in range(2):
             fresh = not self._logged_in
             if fresh:
@@ -199,7 +202,7 @@ class PortalClient:
                     break
         raise MinolProtocolError("Portal rejected a fresh session")
 
-    async def _call_once(self, method: str, name: str, body: dict | None) -> Any:
+    async def _call_once(self, method: str, name: str, body: Selection | None) -> Any:
         reply = await self._http.request(
             method,
             f"{self._http.portal}{EM_DATA}/{name}",
@@ -243,7 +246,7 @@ def _optional_text(value: Any) -> str | None:
 def _month(value: Any) -> str:
     if not re.fullmatch(r"20[0-9]{2}(0[1-9]|1[0-2])", _text(value)):
         raise MinolProtocolError("Expected a month")
-    return value
+    return str(value)
 
 
 def parse_reference(unit: str, data: Any) -> dict[str, float]:
@@ -252,9 +255,9 @@ def parse_reference(unit: str, data: Any) -> dict[str, float]:
         if not data["table"] or data["table"][0]["unit"] != unit:
             return {}
         return {
-            _month(point["categoryInt"]): _number(point["value"])
+            _month(point["categoryInt"]): value
             for point in data["chart"]
-            if point["keyFigure"] == "REF" and point["value"] is not None
+            if point["keyFigure"] == "REF" and (value := _number(point["value"])) is not None
         }
     except (KeyError, TypeError):
         raise MinolProtocolError("Unexpected comparison data") from None

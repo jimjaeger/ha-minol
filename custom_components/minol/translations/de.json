@@ -32,6 +32,18 @@
         "data_description": {
           "password": "Dein aktuelles Passwort für das Minol-Kundenportal."
         }
+      },
+      "reconfigure": {
+        "title": "Anmeldung ändern",
+        "description": "Gib die neue Anmeldung für das Minol-Kundenportal ein. Die Wohnung bleibt dieselbe.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "email": "Die Adresse, mit der du dich jetzt im Minol-Kundenportal anmeldest.",
+          "password": "Dein Passwort für das Minol-Kundenportal."
+        }
       }
     },
     "error": {
@@ -42,7 +54,9 @@
     },
     "abort": {
       "already_configured": "Diese Wohnung ist bereits eingerichtet.",
-      "reauth_successful": "Die Anmeldung war erfolgreich."
+      "reauth_successful": "Die Anmeldung war erfolgreich.",
+      "reconfigure_successful": "Die Anmeldung wurde geändert.",
+      "other_account": "Dieses Konto hat keinen Zugriff auf die Wohnung dieses Eintrags. Füge die Wohnung stattdessen als neuen Eintrag hinzu."
     },
     "create_entry": {
       "default": "Minol ist eingerichtet. Im Gerät „Minol“ findest du den Verbrauch deiner Wohnung, in den übrigen Geräten Verbrauch und Stand der einzelnen Zähler. Räume zuzuordnen ist freiwillig.\n\n**Tipp:** Füge Minol unter Einstellungen → Dashboards → Energie hinzu (Wasser bei „Wasser“, Heizung bei „Gas“). In der Jahresansicht siehst du dann alle Monate."
@@ -574,6 +588,26 @@
       "factor": {
         "name": "Bewertungsfaktor"
       }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Minol hat E-Mail oder Passwort abgelehnt."
+    },
+    "cannot_connect": {
+      "message": "Minol ist nicht erreichbar: {error}"
+    },
+    "unexpected_answer": {
+      "message": "Minol hat unerwartet geantwortet: {error}"
+    },
+    "paused": {
+      "message": "Pausiert bis {until}, damit Minol das Konto nicht sperrt."
+    }
+  },
+  "issues": {
+    "logins_paused": {
+      "title": "Anmeldungen bei Minol pausiert",
+      "description": "Der Abruf bei Minol für {email} ist nach einer Anmeldung fehlgeschlagen. Damit Minol das Konto nicht sperrt, meldet sich Home Assistant erst ab {until} wieder an.\n\nDu musst nichts tun. Um die Pause früher zu beenden, starte Home Assistant neu. Details stehen im Protokoll unter Einstellungen → System → Protokolle."
     }
   }
 }

@@ -9,9 +9,15 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import list_statistic_ids, statistics_during_period
-from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER, ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
+    SOURCE_USER,
+    ConfigEntryState,
+)
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -19,6 +25,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
+from custom_components.minol import async_remove_config_entry_device
 from custom_components.minol.const import DOMAIN
 from custom_components.minol.diagnostics import async_get_config_entry_diagnostics
 from custom_components.minol.errors import (
@@ -597,7 +604,12 @@ async def test_factor(hass, client):
     meters = [Meter("H1", "Bathroom", 12.0, None, 2.228), Meter("H2", "Kitchen", 1.0, None)]
     water = [Meter("W1", "Kitchen", 6.2, None, 1.0)]
     client.consumption.return_value = [replace(HEATING, meters=meters), replace(HOT_M3, meters=water)]
-    await set_up(hass)
+    entry = await set_up(hass)
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{NUMBER}_meter_H1_factor")
+    assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    registry.async_update_entity(entity_id, disabled_by=None)
+    await reload(hass, entry)
     factor = state(hass, f"{NUMBER}_meter_H1_factor")
     assert factor.state == "2.228"
     assert factor.name == "Heat cost allocator Bathroom Evaluation factor"
@@ -669,11 +681,15 @@ async def test_failure_after_login_pauses_logins(hass, client, freezer, error, h
     await reload(hass, entry)
     assert client.consumption.call_count == 1
     assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert "Paused until" in str(entry.runtime_data.last_exception)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"logins_paused_{LOGIN['email']}")
+    assert issue.translation_placeholders["email"] == LOGIN["email"]
 
     client.consumption.side_effect = None
     freezer.tick(timedelta(minutes=2))
     await reload(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
+    assert not ir.async_get(hass).async_get_issue(DOMAIN, f"logins_paused_{LOGIN['email']}")
 
 
 async def test_failure_before_login_does_not_pause(hass, client):
@@ -785,3 +801,61 @@ async def test_german_names(hass, client):
         f"{HEATING_ID}_bad": "Minol Street 1 Heizung Bad",
         f"{HEATING_ID}_kuche": "Minol Street 1 Heizung Küche",
     }
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (MinolConnectionError("HTTP 503"), "Minol cannot be reached: HTTP 503"),
+        (MinolProtocolError("odd"), "Minol answered unexpectedly: odd"),
+    ],
+)
+async def test_errors_are_translated(hass, client, error, message):
+    client.consumption.side_effect = error
+    entry = await set_up(hass)
+    assert str(entry.runtime_data.last_exception) == message
+
+
+async def reconfigure(hass, entry, login):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    )
+    assert result["step_id"] == "reconfigure"
+    return await hass.config_entries.flow.async_configure(result["flow_id"], login)
+
+
+async def test_reconfigure(hass, client):
+    entry = await set_up(hass)
+    client.tenants.side_effect = MinolAuthError("x")
+    new = {"email": "new@example.com", "password": "new"}
+    result = await reconfigure(hass, entry, new)
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    client.tenants.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], new)
+    await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {**new, "user_number": NUMBER}
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_reconfigure_with_other_account(hass, client):
+    entry = await set_up(hass)
+    client.tenants.return_value = [Tenant("000000000002", "Street 2")]
+    result = await reconfigure(hass, entry, {"email": "other@example.com", "password": "x"})
+    assert result["reason"] == "other_account"
+    assert entry.data["email"] == LOGIN["email"]
+
+
+async def test_only_devices_of_removed_meters_can_be_deleted(hass, client):
+    entry = await set_up(hass)
+    devices = dr.async_get(hass)
+    client.consumption.return_value = [replace(HEATING, meters=[Meter("H2", "Bathroom", 1.0, None)])]
+    await refresh(hass, entry)
+
+    def device(identifier):
+        return devices.async_get_device_by_identifier((DOMAIN, identifier), entry.entry_id)
+
+    assert await async_remove_config_entry_device(hass, entry, device(f"{NUMBER}_H1"))
+    assert not await async_remove_config_entry_device(hass, entry, device(f"{NUMBER}_H2"))
+    assert not await async_remove_config_entry_device(hass, entry, device(NUMBER))
