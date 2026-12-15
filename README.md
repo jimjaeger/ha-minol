@@ -36,13 +36,19 @@ Not supported: other Minol services, e.g. smoke detectors.
 
 ## Installation
 
-**With [HACS](https://hacs.xyz):**
+**With the Marketplace (Home Assistant 2026.11 or later):**
+
+1. Settings → Marketplace → **Add from link** (top right): enter `https://github.com/jimjaeger/ha-minol` and select **Add**. Choose the type "Integration" if asked, and connect GitHub if prompted.
+2. Open **Minol** in the list and select **Install**.
+3. Restart Home Assistant if it asks you to.
+
+**With [HACS](https://hacs.xyz) (Home Assistant 2026.10):**
 
 1. HACS → three-dot menu → Custom repositories: add `https://github.com/jimjaeger/ha-minol` with the type "Integration".
 2. Search for **Minol** in HACS and download it.
 3. Restart Home Assistant.
 
-**Without HACS:** Copy the folder `custom_components/minol` to `/config/custom_components/minol` and restart Home Assistant.
+**Manually:** Copy the folder `custom_components/minol` to `/config/custom_components/minol` and restart Home Assistant.
 
 **Then set it up:**
 
@@ -52,7 +58,7 @@ Not supported: other Minol services, e.g. smoke detectors.
 
 Home Assistant then asks for the areas of the devices. This is optional.
 
-**Updating:** Update in HACS or replace the folder, then restart Home Assistant. There is no need to set it up again.
+**Updating:** Update in the Marketplace (or HACS on Home Assistant 2026.10) or replace the folder, then restart Home Assistant. There is no need to set it up again.
 
 **Changing the login:** Settings → Devices & services → Minol → three-dot menu → Reconfigure. A changed password is also asked for automatically.
 
@@ -106,7 +112,7 @@ Home Assistant stores your password unencrypted in its configuration, and theref
 ## Removal
 
 1. Settings → Devices & services → Minol → three-dot menu → Delete.
-2. Remove Minol in HACS, or delete the folder `custom_components/minol`. Then restart Home Assistant.
+2. Remove Minol in the Marketplace (or HACS on Home Assistant 2026.10), or delete the folder `custom_components/minol`. Then restart Home Assistant.
 
 The monthly statistics (`minol:…`, see Developer tools → Statistics) stay in the database. They are kept if you set Minol up again later.
 
